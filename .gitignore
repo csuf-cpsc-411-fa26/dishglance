@@ -1,0 +1,22 @@
+# API keys (never commit)
+Dishglance/Secrets.swift
+
+# macOS
+.DS_Store
+
+# Xcode user state and build output
+xcuserdata/
+*.xcuserstate
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Swift Package Manager
+.swiftpm/
+.build/
+
+# Local leftovers
+_to_delete/
+CLAUDE.md
