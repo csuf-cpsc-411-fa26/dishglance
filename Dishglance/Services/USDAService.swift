@@ -21,9 +21,11 @@ struct USDAService {
         components?.queryItems = [
             URLQueryItem(name: "query", value: trimmed),
             URLQueryItem(name: "pageSize", value: String(pageSize)),
-            // USDA rejects a comma-separated dataType list (HTTP 400),
-            // so each data type is sent as its own query parameter.
-            URLQueryItem(name: "dataType", value: "Survey (FNDDS)"),
+            // Each data type is its own query item (a comma-separated list is
+            // rejected). "Survey (FNDDS)" is deliberately left out: USDA's
+            // nginx layer returns an intermittent HTML 400 for that value
+            // (verified Nov 2026), while Foundation and SR Legacy never fail.
+            URLQueryItem(name: "dataType", value: "Foundation"),
             URLQueryItem(name: "dataType", value: "SR Legacy"),
             URLQueryItem(name: "api_key", value: Secrets.usdaAPIKey)
         ]
