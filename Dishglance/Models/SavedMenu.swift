@@ -33,7 +33,12 @@ final class SavedMenu {
         self.itemsData = (try? JSONEncoder().encode(menu.items)) ?? Data()
     }
 
-    var origin: MenuOrigin { MenuOrigin(rawValue: originRaw) ?? .online }
+    /// Menus saved before source URLs existed carry no evidence they came
+    /// from the web, so they are shown as pasted rather than "Found online".
+    var origin: MenuOrigin {
+        let stored = MenuOrigin(rawValue: originRaw) ?? .online
+        return (stored == .online && sourceURLs.isEmpty) ? .pasted : stored
+    }
 
     var items: [MenuItem] {
         get { (try? JSONDecoder().decode([MenuItem].self, from: itemsData)) ?? [] }
@@ -50,6 +55,22 @@ final class SavedMenu {
             sourceURLs: sourceURLs,
             items: items
         )
+    }
+
+    /// Menus saved before `menuID` existed all received the same default
+    /// value when the store migrated, so photo updates for one menu landed
+    /// on another. Gives every duplicate a fresh id. Safe to run on launch.
+    static func repairDuplicateIDs(in context: ModelContext) {
+        guard let menus = try? context.fetch(FetchDescriptor<SavedMenu>(sortBy: [SortDescriptor(\.createdAt)])) else { return }
+        var seen = Set<UUID>()
+        var changed = false
+        for menu in menus {
+            if !seen.insert(menu.menuID).inserted {
+                menu.menuID = UUID()
+                changed = true
+            }
+        }
+        if changed { try? context.save() }
     }
 
     /// First dish photo, for the row thumbnail on Discover.

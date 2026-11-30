@@ -27,6 +27,7 @@ struct DiscoverView: View {
             .listStyle(.insetGrouped)
             .navigationTitle("Dishglance")
             .searchable(text: $viewModel.query, prompt: "Search restaurants")
+            .task { SavedMenu.repairDuplicateIDs(in: modelContext) }
             .task(id: viewModel.query) {
                 // Small delay so we search after the user pauses typing.
                 do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
