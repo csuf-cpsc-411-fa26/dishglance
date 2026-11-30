@@ -53,6 +53,13 @@ struct DishImageResolver {
         }
     }
 
+    /// Dish name plus its first ingredients, so a name like "Aguachile del
+    /// Rey" searches for the seafood it is made of, not a lookalike.
+    static func searchTerms(for item: MenuItem) -> String {
+        let extras = item.ingredients.prefix(3).joined(separator: " ")
+        return extras.isEmpty ? item.name : "\(item.name) \(extras)"
+    }
+
     /// One dish. Returns the item (updated or unchanged) and whether image
     /// generation hit a quota error.
     func resolve(_ item: MenuItem, restaurant: String, host: String?, options: Options, generationBlocked: Bool) async -> (MenuItem, Bool) {
@@ -69,7 +76,7 @@ struct DishImageResolver {
         // 2. Web image search: try the candidates in order, since some hosts
         //    refuse to serve the image to anyone but Google's crawler.
         if options.allowWebSearch, AppConfig.hasImageSearch,
-           let candidates = try? await search.searchDishPhotos(restaurant: restaurant, dish: item.name, preferHost: host) {
+           let candidates = try? await search.searchDishPhotos(restaurant: restaurant, dish: Self.searchTerms(for: item), preferHost: host) {
             for url in candidates {
                 if let data = try? await store.download(url), let file = try? store.save(data, for: item.id) {
                     item.imageURL = url.absoluteString

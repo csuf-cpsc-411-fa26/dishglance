@@ -1,6 +1,6 @@
 # Dishglance
 
-See the dish before you order. Dishglance turns a plain-text restaurant menu into a visual menu with calorie estimates, and (soon) logs what you eat to Apple Health in one tap.
+See the menu before you order. Pick a restaurant and Dishglance finds its current menu online and shows every dish with a photo. If the restaurant never published photos, the app finds them on the web or generates them. If the menu is not online at all, point the camera at the printed menu and get the same result.
 
 CPSC 411 (Mobile Device Application Programming for iOS), CSUF, Fall 2026.
 
@@ -8,73 +8,107 @@ CPSC 411 (Mobile Device Application Programming for iOS), CSUF, Fall 2026.
 
 - Armin Nikpour (solo)
 
+## Why
+
+At a Persian restaurant in Irvine I wanted to see what I was ordering. Yelp had no menu with pictures. Five minutes of digging later I found the restaurant's online ordering page, which had a photo of every item. That menu existed, it was just hidden behind the wrong door. Dishglance does that digging for you, in about ten seconds, for the restaurant you are sitting in.
+
+## How it works
+
+1. **Find the restaurant.** Apple Maps search (MapKit) gives the name, address and website.
+2. **Find the menu.** The app fetches the restaurant's homepage, harvests its menu and online-ordering links (for example `/menu/`, `/lunch-specials/`, Toast, ChowNow, order.online), and has Gemini read those pages with its `url_context` tool. Gemini returns the dishes as JSON: section, name, description, price and, when the page has one, the photo URL. When the first pass is thin it follows the menu links once more.
+3. **Get a photo for every dish**, cheapest and most truthful source first:
+   - the photo on the restaurant's own page,
+   - a web image search (Serper, which returns Google Images results),
+   - an AI-generated image (Gemini image model).
+   Every photo is cached on disk, so a menu opens instantly and offline the second time.
+4. **Fallback for printed menus.** Take a photo (or pick one), Vision reads the text on device, Gemini structures it, and the same photo pipeline runs.
+
 ## Features
 
-### Working now (Checkpoint 2)
-
-- **Restaurant search** with Apple Maps (MapKit)
-- **Menu import**: paste a menu (or use the sample menu) and Gemini turns it into structured dishes: section, description, price, calorie range, protein, carbs, fat, ingredients and allergens
-- **Visual menu** grid with a section filter and an animated transition
-- **Dish detail** with the calorie estimate, macros, allergens, ingredients and a **USDA FoodData Central** comparison
-- **Saved menus** that stay on the device after relaunch (SwiftData)
-- **Settings** for a daily calorie goal and macro display (UserDefaults via `@AppStorage`)
-- **API Console** (Settings › Developer) showing each request's method, endpoint, status, timing and JSON response, with keys masked
-
-### Planned
-
-- AI-generated dish images, using diner photos taken in the app as reference images
-- Camera menu scanning (VisionKit) and website menu import
-- "I'm having this" one-tap meal logging to Apple Health (HealthKit)
-- Today view with daily totals and a weekly calorie chart (Swift Charts)
+- **Discover**: restaurant search, recent menus with thumbnails, and a camera button for printed menus
+- **Menu screen**: live three-step progress (finding the menu, reading the dishes, finding photos), then a two-column photo grid with section chips; a clear fallback when nothing is found online
+- **Dish detail**: large photo with its source ("Photo from the restaurant", "Photo from the web", "AI generated image"), price, section, description, ingredients and allergens when the menu lists them, and an optional USDA nutrition lookup
+- **Favorites**: heart any dish; favorites are grouped by restaurant and persist on the device
+- **Scan a menu**: camera or photo library, Vision OCR, Gemini structuring, editable text before building
+- **Settings**: toggle web photos and AI images, clear the photo cache, and an API Console that logs every request with method, endpoint, status, timing and JSON (keys masked)
 
 ## APIs
 
 | API | Method | Purpose |
 |---|---|---|
-| [Google Gemini API](https://ai.google.dev/gemini-api/docs) `models/{model}:generateContent` | POST | Converts raw menu text into structured JSON using a response schema |
-| [USDA FoodData Central](https://fdc.nal.usda.gov/api-guide) `/fdc/v1/foods/search` | GET | Verified nutrition data used to compare against the AI estimates |
+| [Google Gemini API](https://ai.google.dev/gemini-api/docs) `models/gemini-3.5-flash-lite:generateContent` | POST | Reads menu pages with the `url_context` tool and returns dishes as JSON; structures scanned or pasted menu text with a response schema |
+| [Google Gemini API](https://ai.google.dev/gemini-api/docs) `models/gemini-3.1-flash-lite-image:generateContent` | POST | Generates a dish image when no real photo can be found (needs billing enabled on the Google AI project) |
+| [Serper](https://serper.dev) `/images` and `/search` | POST | Google Images results for dish photos, Google Search results for menu pages |
+| [USDA FoodData Central](https://fdc.nal.usda.gov/api-guide) `/fdc/v1/foods/search` | GET | Verified nutrition data for similar foods, shown on request |
 
-Apple Maps search (MapKit) is an Apple framework, not an external web API, so it needs no key.
+All four are public APIs that need a free key. Apple Maps (MapKit) and Vision are Apple frameworks and need none.
 
-## Persistence
+## User data
 
-- **SwiftData**: `SavedMenu` stores every menu the user builds (restaurant, date, dishes as JSON)
-- **UserDefaults** (`@AppStorage`): daily calorie goal and the macro display preference
+- **SwiftData** `SavedMenu`: every menu the app builds, with the restaurant, where the menu was read from, and the dishes (with their cached photo file names) stored as JSON. Opening a saved restaurant is instant and works offline.
+- **SwiftData** `FavoriteDish`: dishes the user hearted, keyed by dish id so a heart can be toggled from anywhere.
+- **UserDefaults** (`@AppStorage`): whether web photos and AI images are allowed.
+- **Caches/DishImages**: downloaded and generated photos, resized to 1024 px and saved as JPEG by `ImageStore`.
 
 ## Architecture
 
-SwiftUI with an MVVM-style structure:
+SwiftUI with an MVVM structure. No third-party packages; everything is Apple frameworks and `URLSession`.
 
 ```
 Dishglance/
-├── DishglanceApp.swift      App entry, SwiftData container
-├── ContentView.swift        TabView: Discover, Today, Settings
-├── Config/                  Non-secret settings (model name, base URLs)
-├── Models/                  MenuItem, Restaurant, SavedMenu (SwiftData), API types
-├── Services/                APIClient, GeminiService, USDAService, RestaurantSearchService, APILog
-├── ViewModels/              @Observable view models
-├── Views/                   Discover, Menu, Today, Settings screens
-└── Support/                 Sample menu, JSON formatting
+├── DishglanceApp.swift        App entry, SwiftData container (SavedMenu, FavoriteDish)
+├── ContentView.swift          TabView: Discover, Favorites, Settings
+├── Config/                    AppConfig: model names, base URLs, limits
+├── Models/                    MenuItem, MenuResult, Restaurant, SavedMenu, FavoriteDish,
+│                              DiscoveryProgress, Gemini and USDA request/response types
+├── Services/
+│   ├── APIClient              Every network call, timed and logged with keys masked
+│   ├── GeminiService          readPages (url_context), parseMenu (JSON schema), generateImage
+│   ├── MenuDiscoveryService   Harvests menu links, reads pages, follows links once
+│   ├── ImageSearchService     Serper web and image search
+│   ├── DishImageResolver      Website photo, then web photo, then AI image, 4 at a time
+│   ├── ImageStore             Disk and memory cache for dish photos
+│   ├── MenuScanService        Vision text recognition for printed menus
+│   ├── RestaurantSearchService  MapKit
+│   └── USDAService            FoodData Central lookup
+├── ViewModels/                @Observable: Discover, MenuScreen, MenuImport, NutritionCheck
+└── Views/                     Discover, Menu, Favorites, Settings, Shared (photo, camera)
 ```
-
-No third-party packages. Everything uses Apple frameworks and `URLSession`.
 
 ## Setup
 
-1. Clone the repo and open `Dishglance.xcodeproj` in Xcode 26 or later.
+1. Clone the repo and open `Dishglance.xcodeproj` in Xcode 27.
 2. Copy `Secrets.example.swift.txt` to `Dishglance/Secrets.swift`.
-3. Paste a Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey). For USDA, `DEMO_KEY` works for testing; a free personal key is available at [api.data.gov](https://fdc.nal.usda.gov/api-key-signup).
-4. Choose an iPhone simulator and press **Command + R**.
+3. Paste keys:
+   - Gemini: [Google AI Studio](https://aistudio.google.com/apikey). The free tier covers menu reading; image generation needs billing on the project.
+   - Serper: [serper.dev](https://serper.dev), 2,500 free queries. Leave empty to skip web photos.
+   - USDA: [api.data.gov](https://fdc.nal.usda.gov/api-key-signup), free. `DEMO_KEY` works for a few requests.
+4. Pick an iPhone simulator (iPhone 18 Pro is what I use) and press Command + R.
 
-`Dishglance/Secrets.swift` is in `.gitignore`, so keys never reach GitHub.
+`Dishglance/Secrets.swift` is in `.gitignore`, so keys never reach GitHub. The camera needs a real device; on the simulator use "Choose a photo".
+
+## Deployment
+
+Dishglance runs from Xcode on a simulator or a signed iPhone. It is not on TestFlight or the App Store.
 
 ## Screenshots
 
-_Coming with Checkpoint 2 screenshots._
+| | |
+|---|---|
+| ![Discover](screenshots/12-discover.png) | ![Building the menu](screenshots/13-building-menu.png) |
+| Discover: search and recent menus | Live progress while the menu is found |
+| ![Photos filling in](screenshots/13-finding-photos.png) | ![Visual menu](screenshots/21-javiers-grid.png) |
+| Photos filling in from web search | Javier's: 61 of 67 dishes with photos |
+| ![Darya menu](screenshots/14-visual-menu.png) | ![Dish detail](screenshots/15-dish-detail.png) |
+| Darya: photos from the restaurant's own site | A dish, its photo source, and the heart |
+| ![Favorites](screenshots/16-favorites.png) | ![Scan a menu](screenshots/17-scan-menu.png) |
+| Favorites (SwiftData) | Printed menu fallback |
+| ![API Console](screenshots/18-api-console.png) | ![Serper image search](screenshots/19-api-serper.png) |
+| Every request, logged | A dish photo search, 200 |
 
 ## Known limitations
 
-- Calorie and macro values are AI estimates, shown as ranges, and are not medical advice.
-- Dish images are placeholders until AI image generation is added.
-- Menu import currently uses pasted text; camera scanning and website import are planned.
-- `DEMO_KEY` for USDA is limited to 30 requests per hour.
+- Menus that live only inside JavaScript ordering widgets or PDFs may come back partial; the scan fallback covers those.
+- Web photos are the closest match the search finds, not always the restaurant's own plating. The source label on each dish says which it is.
+- Google's own Custom Search API is closed to new customers, which is why Serper stands in for it.
+- AI image generation is off until the Google AI project has billing.

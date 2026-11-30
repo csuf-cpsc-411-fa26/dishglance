@@ -20,3 +20,6 @@ build/
 # Local leftovers
 _to_delete/
 CLAUDE.md
+
+# Local write-up drafts
+claude/
