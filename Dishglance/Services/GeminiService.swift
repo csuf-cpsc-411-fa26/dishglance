@@ -38,12 +38,15 @@ struct GeminiService {
 
         Rules:
         - Return every dish or drink on the menu as one item. Skip headings, hours and promotions.
+        - "name" is the dish name in Title Case as a printed menu would show it ("2 Pancakes", not "2 PAN CAKES").
         - "section" is the menu heading the item appears under (for example "Starters", "Mains", "Drinks").
         - "description" is one short sentence describing the dish for a hungry customer. Use the menu's own words when it has them.
         - "price" is the price exactly as printed (for example "$14"), or null if none is shown.
         - "ingredients" lists the main ingredients, at most 6.
         - "allergens" may only use these values: \(Allergen.allCases.map(\.rawValue).joined(separator: ", ")).
         - Scanned text can contain OCR mistakes; fix obvious ones.
+        - Scanned menu boards are read row by row, so one line can hold several dish and price pairs from side-by-side columns. A price belongs to the dish directly to its left on the same line. Prices on letter boards may be missing the decimal point ("725" means 7.25).
+        - List each dish once, even if it appears in more than one photo.
 
         Menu text:
         \(text)

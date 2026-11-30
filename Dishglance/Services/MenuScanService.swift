@@ -24,8 +24,7 @@ struct MenuScanService {
             let request = VNRecognizeTextRequest { request, error in
                 if let error { continuation.resume(throwing: error); return }
                 let observations = (request.results as? [VNRecognizedTextObservation]) ?? []
-                let sorted = observations.sorted { $0.boundingBox.minY > $1.boundingBox.minY }
-                continuation.resume(returning: sorted.compactMap { $0.topCandidates(1).first?.string })
+                continuation.resume(returning: Self.lines(from: observations))
             }
             request.recognitionLevel = .accurate
             request.usesLanguageCorrection = true
@@ -37,6 +36,16 @@ struct MenuScanService {
         let text = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
         guard text.count >= 20 else { throw ScanError.noText }
         return text
+    }
+
+    /// Hands the fragments to MenuLineBuilder, which keeps each dish and its price on one line.
+    static func lines(from observations: [VNRecognizedTextObservation]) -> [String] {
+        let fragments = observations.compactMap { observation -> MenuLineBuilder.Fragment? in
+            guard let text = observation.topCandidates(1).first?.string.trimmingCharacters(in: .whitespaces),
+                  !text.isEmpty else { return nil }
+            return MenuLineBuilder.Fragment(text: text, box: observation.boundingBox)
+        }
+        return MenuLineBuilder.lines(from: fragments)
     }
 }
 
