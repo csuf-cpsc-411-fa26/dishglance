@@ -26,8 +26,9 @@ At a Persian restaurant in Irvine I wanted to see what I was ordering. Yelp had 
 ## Features
 
 - **Discover**: restaurant search, recent menus with thumbnails, and a camera button for printed menus
-- **Menu screen**: live three-step progress (finding the menu, reading the dishes, finding photos), then a two-column photo grid with section chips; a clear fallback when nothing is found online
-- **Dish detail**: large photo with its source ("Photo from the restaurant", "Photo from the web", "AI generated image"), price, section, description, ingredients and allergens when the menu lists them, and an optional USDA nutrition lookup
+- **Menu screen**: live three-step progress (finding the menu, reading the dishes, finding photos), then a two-column photo grid with section chips, each card showing the price and an approximate calorie count; pull to refresh re-reads the website; a clear fallback when nothing is found online
+- **Dish detail**: large photo with its source ("Photo from the restaurant", "Photo from the web", "AI generated image"), price, section, description, ingredients and allergens when the menu lists them, a calorie estimate for one serving, and an optional USDA lookup to check it against verified data
+- **AI images are always marked**: any picture the Gemini image model generated carries a sparkles badge in its top right corner, in the grid, in Favorites and on the dish screen, so a rendering is never mistaken for a photo of the real dish
 - **Favorites**: heart any dish; favorites are grouped by restaurant and persist on the device
 - **Scan a menu**: camera or photo library, one photo per board (several boards add up), Vision OCR with dish and price kept on one line, Gemini structuring, editable text before building
 - **Settings**: toggle web photos and AI images, clear the photo cache, and an API Console that logs every request with method, endpoint, status, timing and JSON (keys masked)
@@ -121,6 +122,15 @@ George's Hamburgers in Fullerton is unclaimed on Yelp and has no website, so the
 | ![Scanned menu](screenshots/30-georges-grid.png) | ![Scanned dish](screenshots/31-georges-dish.png) |
 | 65 dishes with photos from three board photos | A scanned dish, its web photo and the price off the board |
 
+### Calories on every dish
+
+Gemini estimates a calorie range for one serving of each dish from its ingredients and portion, for menus read online and for scanned ones. The card shows the middle of the range, the dish screen shows the range, and the USDA lookup is there to check it.
+
+| | |
+|---|---|
+| ![Calories on cards](screenshots/32-dtf-calories.png) | ![Calories on a dish](screenshots/33-dtf-dish-calories.png) |
+| Price and approximate calories on every card | The estimate and the USDA check on the dish screen |
+
 Checked against the boards by hand:
 
 | Board photo | Prices on the board | Prices the app got right |
@@ -141,6 +151,7 @@ The first run paired only about two thirds of the prices, because Vision returns
 | At least 5 SwiftUI elements with real input | `List`, `Form`, `TextField`, `TextEditor`, `Toggle`, `Button`, `Menu`, `ScrollView`, `LazyVGrid`, `Image`, `AsyncImage`, `ProgressView`, `Alert`, `PhotosPicker`, `.searchable`. Search, scan, paste, section chips and the heart all change app data or navigation. |
 | Persistent user data | SwiftData `SavedMenu` and `FavoriteDish`, `@AppStorage` preferences, and a photo cache on disk. Created and changed from the interface (build, heart, swipe to delete, toggles). |
 | Meaningful animation, Light and Dark Mode | Photos fade in as the pipeline finds them, progress steps animate to checkmarks, the heart bounces, section filtering animates the grid. Only system colors and materials are used, so both appearance modes work. |
+| App icon | A generated 1024 px icon in `Assets.xcassets` (fork and knife with the sparkles mark). |
 | Version control and README | Regular commits since Checkpoint 2, this README with setup, APIs, storage, screenshots and limitations. |
 | Extra credit: LLM integration | Gemini is in the core workflow: it reads menu pages and structures scanned menus. |
 
