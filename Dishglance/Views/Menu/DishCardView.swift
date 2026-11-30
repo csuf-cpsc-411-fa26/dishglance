@@ -15,28 +15,26 @@ struct DishCardView: View {
         VStack(alignment: .leading, spacing: 0) {
             DishPhotoView(item: item, isResolving: isResolving)
                 .frame(height: 140)
-                .overlay(alignment: .bottomTrailing) {
-                    if item.imageSource == .generated {
-                        Text("AI")
-                            .font(.caption2.weight(.bold))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 3)
-                            .background(.thinMaterial, in: Capsule())
-                            .padding(6)
-                            .accessibilityLabel("AI generated image")
-                    }
-                }
+                .aiBadge(for: item, size: 24, inset: 8)
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(item.name)
+                Text(item.displayName)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.leading)
                     .lineLimit(2, reservesSpace: true)
-                if let price = item.price, !price.isEmpty {
-                    Text(price)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                HStack(alignment: .firstTextBaseline) {
+                    if let price = item.displayPrice {
+                        Text(price)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 4)
+                    if let calories = item.approximateCalorieText {
+                        Text(calories)
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
                 }
             }
             .padding(10)
@@ -44,6 +42,16 @@ struct DishCardView: View {
         .background(Color(.secondarySystemGroupedBackground))
         .clipShape(.rect(cornerRadius: 14))
         .contentShape(.rect(cornerRadius: 14))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilitySummary)
+    }
+
+    private var accessibilitySummary: String {
+        var parts = [item.displayName]
+        if let price = item.displayPrice { parts.append(price) }
+        if item.hasCalorieEstimate { parts.append("about \((item.calorieLow + item.calorieHigh) / 2) calories") }
+        if item.imageSource == .generated { parts.append("AI generated image") }
+        return parts.joined(separator: ", ")
     }
 }
 

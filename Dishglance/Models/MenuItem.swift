@@ -47,6 +47,33 @@ struct MenuItem: Identifiable, Hashable, Codable {
 
     var hasImage: Bool { localImageFile != nil || imageURL != nil }
 
+    /// The name as a menu would print it. Scanned boards arrive in all caps.
+    var displayName: String { Self.titleCased(name) }
+
+    /// The section as a heading. "BREAKFAST" reads better as "Breakfast".
+    var displaySection: String { Self.titleCased(section) }
+
+    /// The price with a currency sign when the menu left it off.
+    var displayPrice: String? {
+        guard let price, !price.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        let trimmed = price.trimmingCharacters(in: .whitespaces)
+        return trimmed.first?.isNumber == true ? "$" + trimmed : trimmed
+    }
+
+    /// "≈ 740 cal": the middle of the estimate, which reads cleaner than a range on a card.
+    var approximateCalorieText: String? {
+        guard hasCalorieEstimate else { return nil }
+        let middle = (calorieLow + calorieHigh) / 2
+        let rounded = Int((Double(middle) / 10).rounded() * 10)
+        return "≈ \(rounded) cal"
+    }
+
+    static func titleCased(_ text: String) -> String {
+        let letters = text.filter(\.isLetter)
+        guard letters.count >= 2, letters == letters.uppercased() else { return text }
+        return text.localizedCapitalized
+    }
+
     var hasCalorieEstimate: Bool { calorieHigh > 0 }
 
     /// Display text such as "650–820 cal" or "450 cal".

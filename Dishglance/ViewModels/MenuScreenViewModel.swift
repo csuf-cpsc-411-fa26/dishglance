@@ -49,9 +49,36 @@ final class MenuScreenViewModel {
         }
     }
 
+    /// The restaurant to read online. A menu opened from Recents carries no
+    /// Apple Maps result, so one is rebuilt from what was saved with it;
+    /// that keeps refresh and scan available from the most common entry point.
     var restaurant: Restaurant? {
-        if case .restaurant(let r) = source { return r }
-        return nil
+        switch source {
+        case .restaurant(let r):
+            return r
+        case .menu(let m):
+            guard !m.restaurantAddress.isEmpty else { return nil }
+            return Restaurant(
+                name: m.restaurantName,
+                address: m.restaurantAddress,
+                website: m.restaurantWebsite.flatMap(URL.init(string:)),
+                latitude: 0,
+                longitude: 0
+            )
+        }
+    }
+
+    /// Apple Maps search for the restaurant, for the More menu.
+    var mapsURL: URL? {
+        let address: String
+        switch source {
+        case .restaurant(let r): address = r.address
+        case .menu(let m): address = m.restaurantAddress
+        }
+        guard !address.isEmpty else { return nil }
+        var components = URLComponents(string: "https://maps.apple.com/")
+        components?.queryItems = [URLQueryItem(name: "q", value: "\(restaurantName), \(address)")]
+        return components?.url
     }
 
     /// Loads the menu. A saved copy wins unless `force` asks for a fresh read.
@@ -61,15 +88,15 @@ final class MenuScreenViewModel {
         // dish detail is popped). The loaded menu already carries its photo
         // file names, so reloading would only restart the photo search.
         if phase == .loaded, !force { return }
-        switch source {
-        case .menu(let existing):
+        if case .menu(let existing) = source, !force || restaurant == nil {
             // A scanned menu arrives as a value captured before any photo was
             // found; the saved copy has the photos that were resolved since.
             menu = Self.savedMenu(id: existing.id, in: context)?.menuResult ?? existing
             phase = .loaded
             startPhotoResolution(context: context)
-
-        case .restaurant(let restaurant):
+            return
+        }
+        if let restaurant {
             if !force, let saved = Self.savedMenu(for: restaurant, in: context) {
                 menu = saved.menuResult
                 phase = .loaded

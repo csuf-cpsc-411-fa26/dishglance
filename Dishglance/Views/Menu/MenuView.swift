@@ -19,6 +19,8 @@ struct MenuView: View {
     let menu: MenuResult
     var progress: DiscoveryProgress? = nil
     var isResolvingPhotos = false
+    /// Pull to refresh re-reads the menu online; nil for scanned or pasted menus.
+    var onRefresh: (() async -> Void)? = nil
 
     @State private var selectedSection: String? = nil
     private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
@@ -35,7 +37,7 @@ struct MenuView: View {
                 header
                 ForEach(visibleSections, id: \.self) { section in
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(section)
+                        Text(MenuItem.titleCased(section))
                             .font(.title3.weight(.semibold))
                             .padding(.horizontal)
                         LazyVGrid(columns: columns, spacing: 12) {
@@ -52,6 +54,9 @@ struct MenuView: View {
             }
             .padding(.vertical)
             .animation(.snappy, value: selectedSection)
+        }
+        .refreshable {
+            if let onRefresh { await onRefresh() }
         }
         .background(Color(.systemGroupedBackground))
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -82,7 +87,7 @@ struct MenuView: View {
             HStack(spacing: 8) {
                 chip("All", isSelected: selectedSection == nil) { selectedSection = nil }
                 ForEach(menu.sectionNames, id: \.self) { section in
-                    chip(section, isSelected: selectedSection == section) { selectedSection = section }
+                    chip(MenuItem.titleCased(section), isSelected: selectedSection == section) { selectedSection = section }
                 }
             }
             .padding(.horizontal)

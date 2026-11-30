@@ -28,7 +28,12 @@ struct MenuScreen: View {
                 failedView(message)
             case .loaded:
                 if let menu = viewModel.menu {
-                    MenuView(menu: menu, progress: viewModel.progress, isResolvingPhotos: viewModel.isResolvingPhotos)
+                    MenuView(
+                        menu: menu,
+                        progress: viewModel.progress,
+                        isResolvingPhotos: viewModel.isResolvingPhotos,
+                        onRefresh: viewModel.restaurant == nil ? nil : { await viewModel.load(context: modelContext, force: true) }
+                    )
                 }
             }
         }
@@ -49,6 +54,9 @@ struct MenuScreen: View {
                     }
                     if let menu = viewModel.menu, !menu.sourceURLs.isEmpty {
                         Button("Sources", systemImage: "link") { showSources = true }
+                    }
+                    if let mapsURL = viewModel.mapsURL {
+                        Link(destination: mapsURL) { Label("Open in Maps", systemImage: "map") }
                     }
                 } label: {
                     Label("More", systemImage: "ellipsis.circle")

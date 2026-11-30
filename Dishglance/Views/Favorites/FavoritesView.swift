@@ -70,11 +70,17 @@ private struct FavoriteRow: View {
             DishPhotoView(item: item)
                 .frame(width: 56, height: 56)
                 .clipShape(.rect(cornerRadius: 10))
+                .aiBadge(for: item, size: 16, inset: 3)
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.name).font(.body.weight(.medium))
-                if let price = item.price, !price.isEmpty {
-                    Text(price).font(.footnote).foregroundStyle(.secondary)
+                Text(item.displayName).font(.body.weight(.medium))
+                HStack(spacing: 6) {
+                    if let price = item.displayPrice { Text(price) }
+                    if let calories = item.approximateCalorieText {
+                        Text("·").foregroundStyle(.tertiary)
+                        Text(calories)
+                    }
                 }
+                .font(.footnote).foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 2)

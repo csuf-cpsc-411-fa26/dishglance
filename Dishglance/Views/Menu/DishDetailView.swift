@@ -25,6 +25,7 @@ struct DishDetailView: View {
                 DishPhotoView(item: item)
                     .frame(height: 260)
                     .clipShape(.rect(cornerRadius: 18))
+                    .aiBadge(for: item, size: 30, inset: 10)
                     .overlay(alignment: .bottomLeading) {
                         if let source = item.imageSource {
                             Text(source.label)
@@ -43,7 +44,7 @@ struct DishDetailView: View {
             .padding()
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle(item.name)
+        .navigationTitle(item.displayName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -67,14 +68,14 @@ struct DishDetailView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline) {
-                Text(item.name)
+                Text(item.displayName)
                     .font(.title2.weight(.bold))
                 Spacer()
-                if let price = item.price, !price.isEmpty {
+                if let price = item.displayPrice {
                     Text(price).font(.title3.weight(.semibold))
                 }
             }
-            Text("\(item.section.uppercased()) · \(context.restaurantName)")
+            Text("\(item.displaySection) · \(context.restaurantName)")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
             if !item.itemDescription.isEmpty {
@@ -127,6 +128,17 @@ struct DishDetailView: View {
                     .font(.subheadline)
                 }
             }
+            if item.hasCalorieEstimate {
+                HStack(spacing: 10) {
+                    Image(systemName: "flame.fill")
+                        .foregroundStyle(.orange)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.calorieText).font(.subheadline.weight(.semibold))
+                        Text("Estimated for one serving from the ingredients.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
             if showNutrition {
                 switch nutrition.state {
                 case .idle, .loading:
@@ -151,7 +163,9 @@ struct DishDetailView: View {
                     Text(message).font(.subheadline).foregroundStyle(.red)
                 }
             } else {
-                Text("Compare with verified USDA data for similar foods.")
+                Text(item.hasCalorieEstimate
+                     ? "Check the estimate against verified USDA data for similar foods."
+                     : "Compare with verified USDA data for similar foods.")
                     .font(.subheadline).foregroundStyle(.secondary)
             }
         }

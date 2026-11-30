@@ -44,6 +44,7 @@ struct GeminiService {
         - "price" is the price exactly as printed (for example "$14"), or null if none is shown.
         - "ingredients" lists the main ingredients, at most 6.
         - "allergens" may only use these values: \(Allergen.allCases.map(\.rawValue).joined(separator: ", ")).
+        - "calorieLow" and "calorieHigh" estimate the calories in one serving as a range, from the ingredients, portion and cooking style (a plain coffee is 0 to 10, a double cheeseburger 700 to 950). Always give an estimate.
         - Scanned text can contain OCR mistakes; fix obvious ones.
         - Scanned menu boards are read row by row, so one line can hold several dish and price pairs from side-by-side columns. A price belongs to the dish directly to its left on the same line. Prices on letter boards may be missing the decimal point ("725" means 7.25).
         - List each dish once, even if it appears in more than one photo.
@@ -80,9 +81,11 @@ struct GeminiService {
                 "description": .string(),
                 "price": .string(nullable: true),
                 "ingredients": .array(of: .string()),
-                "allergens": .array(of: .string(enumValues: Allergen.allCases.map(\.rawValue)))
+                "allergens": .array(of: .string(enumValues: Allergen.allCases.map(\.rawValue))),
+                "calorieLow": .integer(),
+                "calorieHigh": .integer()
             ],
-            required: ["name", "section", "description"]
+            required: ["name", "section", "description", "calorieLow", "calorieHigh"]
         )
         return GeminiSchema.object(
             [

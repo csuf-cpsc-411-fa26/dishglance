@@ -103,7 +103,7 @@ struct MenuDiscoveryService {
         {
           "restaurantName": string or null,
           "menuLinks": [absolute URLs of other pages on these sites that hold the full menu or online ordering, such as "menu", "dinner menu", "lunch menu", "order online", or an ordering portal like order.online, toasttab, chownow, clover, square, versieats, doordash storefront],
-          "items": [ { "name": string, "section": string, "description": string, "price": string or null, "imageURL": string or null } ]
+          "items": [ { "name": string, "section": string, "description": string, "price": string or null, "imageURL": string or null, "calorieLow": integer, "calorieHigh": integer } ]
         }
         Rules:
         - "items" holds every dish and drink actually listed with its menu text. Do not invent dishes. Skip catering packages, party trays, gift cards and hours.
@@ -111,6 +111,7 @@ struct MenuDiscoveryService {
         - "description" is the menu's own description, or one short sentence if the menu has none.
         - "price" exactly as printed, or null.
         - "imageURL" is the direct URL of a photo of that specific dish on the page (an <img> src), or null. Never a logo or a generic banner.
+        - "calorieLow" and "calorieHigh" estimate the calories in one serving as a range from the ingredients, portion and cooking style. Use the page's own number for both when it lists calories. Always give an estimate.
         - Keep "menuLinks" empty if the pages you read already contain the full menu.
         """
         var response = try await gemini.readPages(service: "Gemini · read menu pages", prompt: prompt, urls: urls)
