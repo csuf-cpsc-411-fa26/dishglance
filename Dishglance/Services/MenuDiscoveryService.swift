@@ -45,7 +45,11 @@ struct MenuDiscoveryService {
             // deterministic and catches "/menu/" style links Gemini can miss.
             candidates.append(contentsOf: await Self.harvestMenuLinks(from: site))
         }
-        if AppConfig.hasImageSearch {
+        // Only search the web for menu pages when Apple Maps has no website.
+        // Third-party pages (delivery apps, blogs) make Gemini's recitation
+        // filter drop the whole answer when it quotes them, so the
+        // restaurant's own pages are the better source whenever they exist.
+        if restaurant.website == nil, AppConfig.hasImageSearch {
             let query = "\(restaurant.name) \(restaurant.city) menu"
             let found = (try? await search.searchPages(query: query, count: 5)) ?? []
             candidates.append(contentsOf: found.map(\.absoluteString))
@@ -97,8 +101,18 @@ struct MenuDiscoveryService {
         - "imageURL" is the direct URL of a photo of that specific dish on the page (an <img> src), or null. Never a logo or a generic banner.
         - Keep "menuLinks" empty if the pages you read already contain the full menu.
         """
-        let response = try await gemini.readPages(service: "Gemini · read menu pages", prompt: prompt, urls: urls)
-        guard let data = response.outputJSONData else { return (ParsedMenuPayload(restaurantName: nil, menuLinks: [], items: []), response.retrievedURLs) }
+        var response = try await gemini.readPages(service: "Gemini · read menu pages", prompt: prompt, urls: urls)
+        if response.outputJSONData == nil {
+            // An empty reply usually means the recitation filter dropped text
+            // copied verbatim from a page. Ask for paraphrased descriptions
+            // and read only the first few pages.
+            let retryPrompt = prompt + "\n- Write every description in your own words. Never copy a sentence from the page."
+            response = try await gemini.readPages(service: "Gemini · read menu pages (retry)", prompt: retryPrompt, urls: Array(urls.prefix(3)))
+        }
+        guard let data = response.outputJSONData else {
+            let reason = response.candidates?.first?.finishReason ?? "no content"
+            throw APIError.network("The menu reader returned nothing (\(reason)).")
+        }
         do {
             let payload = try JSONDecoder().decode(ParsedMenuPayload.self, from: data)
             return (payload, response.retrievedURLs)
@@ -141,7 +155,8 @@ struct MenuDiscoveryService {
         }
         // Common menu paths, in case the page uses a JavaScript menu with no plain links.
         found.append(page.appendingPathComponent("menu").absoluteString)
-        return found
+        // Shorter paths first: a menu index page beats a single dish's page.
+        return found.sorted { ($0.count, $0) < ($1.count, $1) }
     }
 
     // MARK: - Helpers
