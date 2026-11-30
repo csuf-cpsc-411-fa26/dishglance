@@ -103,6 +103,8 @@ Dishglance runs from Xcode on a simulator or a signed iPhone. It is not on TestF
 | Darya: photos from the restaurant's own site | A dish, its photo source, and the heart |
 | ![Favorites](screenshots/16-favorites.png) | ![Scan a menu](screenshots/17-scan-menu.png) |
 | Favorites (SwiftData) | Printed menu fallback |
+| ![Din Tai Fung](screenshots/23-dintaifung-grid.png) | ![No menu fallback](screenshots/22-no-menu-fallback.png) |
+| Din Tai Fung: 85 dishes, photos from dtf.com | When nothing is online, scan it instead |
 | ![API Console](screenshots/18-api-console.png) | ![Serper image search](screenshots/19-api-serper.png) |
 | Every request, logged | A dish photo search, 200 |
 
