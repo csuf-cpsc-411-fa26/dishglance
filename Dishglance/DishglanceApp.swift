@@ -2,8 +2,8 @@
 //  DishglanceApp.swift
 //  Dishglance
 //
-//  App entry point. Sets up SwiftData persistence and shares the API log
-//  with every screen through the SwiftUI environment.
+//  App entry point. Sets up SwiftData persistence (saved menus and
+//  favorites) and shares the API log with every screen.
 //
 
 import SwiftUI
@@ -18,6 +18,6 @@ struct DishglanceApp: App {
             ContentView()
                 .environment(apiLog)
         }
-        .modelContainer(for: SavedMenu.self)
+        .modelContainer(for: [SavedMenu.self, FavoriteDish.self])
     }
 }

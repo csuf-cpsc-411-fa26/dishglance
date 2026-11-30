@@ -2,7 +2,8 @@
 //  DiscoverView.swift
 //  Dishglance
 //
-//  Screen 1: search restaurants (Apple Maps) and reopen saved menus.
+//  Screen 1: find a restaurant (Apple Maps) and open its menu with photos,
+//  or reopen a menu saved earlier. A camera button scans a printed menu.
 //
 
 import SwiftUI
@@ -12,6 +13,7 @@ struct DiscoverView: View {
     @State private var viewModel = DiscoverViewModel()
     @Query(sort: \SavedMenu.createdAt, order: .reverse) private var savedMenus: [SavedMenu]
     @Environment(\.modelContext) private var modelContext
+    @State private var showScanner = false
 
     var body: some View {
         NavigationStack {
@@ -30,14 +32,19 @@ struct DiscoverView: View {
                 do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
                 await viewModel.search()
             }
-            .navigationDestination(for: Restaurant.self) { restaurant in
-                MenuImportView(restaurant: restaurant)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Scan a menu", systemImage: "camera") { showScanner = true }
+                }
             }
-            .navigationDestination(for: MenuResult.self) { menu in
-                MenuView(menu: menu)
+            .navigationDestination(isPresented: $showScanner) {
+                MenuImportView(restaurant: nil)
             }
-            .navigationDestination(for: MenuItem.self) { item in
-                DishDetailView(item: item)
+            .navigationDestination(for: MenuSource.self) { source in
+                MenuScreen(source: source)
+            }
+            .navigationDestination(for: DishContext.self) { context in
+                DishDetailView(context: context)
             }
         }
     }
@@ -48,16 +55,19 @@ struct DiscoverView: View {
     private var recentSection: some View {
         if savedMenus.isEmpty {
             Section {
-                ContentUnavailableView(
-                    "Find a restaurant",
-                    systemImage: "fork.knife.circle",
-                    description: Text("Search for a restaurant to turn its menu into dishes you can see before you order.")
-                )
+                ContentUnavailableView {
+                    Label("See the menu before you order", systemImage: "fork.knife.circle")
+                } description: {
+                    Text("Search for a restaurant and Dishglance finds its menu online, with a photo of every dish.")
+                } actions: {
+                    Button("Scan a printed menu", systemImage: "camera") { showScanner = true }
+                        .buttonStyle(.bordered)
+                }
             }
         } else {
             Section("Recent menus") {
                 ForEach(savedMenus) { saved in
-                    NavigationLink(value: saved.menuResult) {
+                    NavigationLink(value: MenuSource.menu(saved.menuResult)) {
                         SavedMenuRow(savedMenu: saved)
                     }
                 }
@@ -85,7 +95,7 @@ struct DiscoverView: View {
         case .loaded(let restaurants):
             Section("Restaurants") {
                 ForEach(restaurants) { restaurant in
-                    NavigationLink(value: restaurant) {
+                    NavigationLink(value: MenuSource.restaurant(restaurant)) {
                         RestaurantRow(restaurant: restaurant)
                     }
                 }
@@ -119,8 +129,8 @@ struct RestaurantRow: View {
             Image(systemName: "fork.knife")
                 .font(.body.weight(.semibold))
                 .foregroundStyle(.white)
-                .frame(width: 36, height: 36)
-                .background(Color.accentColor.gradient, in: .rect(cornerRadius: 9))
+                .frame(width: 44, height: 44)
+                .background(Color.accentColor.gradient, in: .rect(cornerRadius: 10))
             VStack(alignment: .leading, spacing: 2) {
                 Text(restaurant.name)
                     .font(.body.weight(.medium))
@@ -128,6 +138,11 @@ struct RestaurantRow: View {
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                if restaurant.website == nil {
+                    Text("No website listed, menu may need a scan")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                }
             }
         }
         .padding(.vertical, 2)
@@ -138,12 +153,27 @@ struct SavedMenuRow: View {
     let savedMenu: SavedMenu
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(savedMenu.restaurantName)
-                .font(.body.weight(.medium))
-            Text("\(savedMenu.items.count) dishes · \(savedMenu.createdAt.formatted(date: .abbreviated, time: .shortened))")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+        HStack(spacing: 12) {
+            Group {
+                if let cover = savedMenu.coverItem {
+                    DishPhotoView(item: cover)
+                } else {
+                    DishImagePlaceholder(section: "")
+                }
+            }
+            .frame(width: 56, height: 56)
+            .clipShape(.rect(cornerRadius: 10))
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(savedMenu.restaurantName)
+                    .font(.body.weight(.medium))
+                let items = savedMenu.items
+                let photos = items.filter(\.hasImage).count
+                Text("\(items.count) dishes · \(photos) photos · \(savedMenu.origin.label)")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
         }
         .padding(.vertical, 2)
     }
@@ -152,5 +182,5 @@ struct SavedMenuRow: View {
 #Preview {
     DiscoverView()
         .environment(APILog.shared)
-        .modelContainer(for: SavedMenu.self, inMemory: true)
+        .modelContainer(for: [SavedMenu.self, FavoriteDish.self], inMemory: true)
 }

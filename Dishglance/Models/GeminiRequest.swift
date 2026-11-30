@@ -2,29 +2,44 @@
 //  GeminiRequest.swift
 //  Dishglance
 //
-//  Encodable body for the Gemini generateContent request, including the
-//  response schema that forces the model to return menu JSON in our shape.
+//  Encodable body for the Gemini generateContent request: the prompt, the
+//  optional url_context tool (lets the model read web pages), and the
+//  generation config (JSON schema for structured output, or IMAGE output).
 //
 
 import Foundation
 
 struct GeminiRequest: Encodable {
-    let contents: [Content]
-    let generationConfig: GenerationConfig
+    var contents: [Content]
+    var tools: [Tool]? = nil
+    var generationConfig: GenerationConfig? = nil
 
     struct Content: Encodable {
-        let role: String
-        let parts: [Part]
+        var role: String = "user"
+        var parts: [Part]
     }
 
     struct Part: Encodable {
-        let text: String
+        var text: String
     }
 
+    /// Only `url_context` is used. Google Search grounding needs a paid tier.
+    struct Tool: Encodable {
+        var urlContext: Empty? = Empty()
+
+        enum CodingKeys: String, CodingKey {
+            case urlContext = "url_context"
+        }
+    }
+
+    struct Empty: Encodable {}
+
     struct GenerationConfig: Encodable {
-        let temperature: Double
-        let responseMimeType: String
-        let responseSchema: GeminiSchema
+        var temperature: Double? = nil
+        var responseMimeType: String? = nil
+        var responseSchema: GeminiSchema? = nil
+        /// ["IMAGE"] asks an image model for a picture instead of text.
+        var responseModalities: [String]? = nil
     }
 }
 

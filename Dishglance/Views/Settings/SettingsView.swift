@@ -2,31 +2,41 @@
 //  SettingsView.swift
 //  Dishglance
 //
-//  Screen 6: preferences (saved with UserDefaults through @AppStorage) and a
-//  developer section with the API Console.
+//  Preferences (UserDefaults through @AppStorage) for how dish photos are
+//  found, plus a developer section with the API Console.
 //
 
 import SwiftUI
 
 struct SettingsView: View {
-    @AppStorage("dailyCalorieGoal") private var dailyCalorieGoal = 2200
-    @AppStorage("showMacros") private var showMacros = true
+    @AppStorage("allowWebPhotos") private var allowWebPhotos = true
+    @AppStorage("allowGeneratedImages") private var allowGeneratedImages = true
     @Environment(APILog.self) private var apiLog
+    @State private var cacheCleared = false
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Goals") {
-                    Stepper(value: $dailyCalorieGoal, in: 1200...4000, step: 50) {
-                        HStack {
-                            Text("Daily calories")
-                            Spacer()
-                            Text("\(dailyCalorieGoal)")
-                                .monospacedDigit()
-                                .foregroundStyle(.secondary)
-                        }
+                Section {
+                    Toggle("Find photos on the web", isOn: $allowWebPhotos)
+                        .disabled(!AppConfig.hasGoogleSearch)
+                    Toggle("Generate missing photos with AI", isOn: $allowGeneratedImages)
+                } header: {
+                    Text("Dish photos")
+                } footer: {
+                    Text(AppConfig.hasGoogleSearch
+                         ? "Photos from the restaurant's own site always come first. Web photos and AI images only fill the gaps."
+                         : "Web photo search is off because no Google Search key is set in Secrets.swift. Photos from the restaurant's own site and AI images still work.")
+                }
+
+                Section {
+                    Button(cacheCleared ? "Photo cache cleared" : "Clear photo cache", systemImage: cacheCleared ? "checkmark" : "trash") {
+                        ImageStore.shared.removeAll()
+                        cacheCleared = true
                     }
-                    Toggle("Show macros on dishes", isOn: $showMacros)
+                    .disabled(cacheCleared)
+                } footer: {
+                    Text("Saved menus keep their dishes. Photos are downloaded again when a menu is opened.")
                 }
 
                 Section {
@@ -37,7 +47,9 @@ struct SettingsView: View {
                             Text("\(apiLog.entries.count) requests")
                         }
                     }
-                    LabeledContent("Gemini model", value: AppConfig.geminiModel)
+                    LabeledContent("Menu reading", value: AppConfig.geminiModel)
+                    LabeledContent("Image generation", value: AppConfig.geminiImageModel)
+                    LabeledContent("Web search", value: AppConfig.hasGoogleSearch ? "Google Programmable Search" : "Not configured")
                     LabeledContent("Nutrition data", value: "USDA FoodData Central")
                 } header: {
                     Text("Developer")

@@ -10,7 +10,7 @@ import SwiftData
 
 enum AppTab: Hashable {
     case discover
-    case today
+    case favorites
     case settings
 }
 
@@ -23,9 +23,9 @@ struct ContentView: View {
                 .tabItem { Label("Discover", systemImage: "magnifyingglass") }
                 .tag(AppTab.discover)
 
-            TodayView()
-                .tabItem { Label("Today", systemImage: "fork.knife") }
-                .tag(AppTab.today)
+            FavoritesView()
+                .tabItem { Label("Favorites", systemImage: "heart") }
+                .tag(AppTab.favorites)
 
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape") }
@@ -37,5 +37,5 @@ struct ContentView: View {
 #Preview {
     ContentView()
         .environment(APILog.shared)
-        .modelContainer(for: SavedMenu.self, inMemory: true)
+        .modelContainer(for: [SavedMenu.self, FavoriteDish.self], inMemory: true)
 }

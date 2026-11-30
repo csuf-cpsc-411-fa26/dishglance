@@ -2,9 +2,9 @@
 //  GeminiService.swift
 //  Dishglance
 //
-//  POST request to the Gemini generateContent endpoint. Sends raw menu text
-//  and asks for structured JSON back (dish name, section, price, calorie
-//  range, macros, ingredients, allergens) using a response schema.
+//  POST requests to the Gemini generateContent endpoint. Three jobs:
+//  read web pages with the url_context tool, turn menu text into JSON with
+//  a response schema, and generate a dish image with the image model.
 //
 
 import Foundation
@@ -13,55 +13,25 @@ import Foundation
 struct GeminiService {
     var client = APIClient()
 
-    func parseMenu(text: String, restaurantName: String) async throws -> MenuResult {
-        let key = Secrets.geminiAPIKey
-        guard !key.isEmpty, !key.hasPrefix("PASTE_") else {
-            throw APIError.missingKey("Gemini")
-        }
-        guard let url = URL(string: "\(AppConfig.geminiBaseURL)/models/\(AppConfig.geminiModel):generateContent") else {
-            throw APIError.network("Invalid Gemini URL")
-        }
+    // MARK: - Reading web pages
 
-        let body = try JSONEncoder().encode(makeRequest(menuText: text, restaurantName: restaurantName))
-
-        let request = APIRequest(
-            service: "Gemini · menu parse",
-            method: .post,
-            url: url,
-            headers: [
-                "Content-Type": "application/json",
-                "x-goog-api-key": key
-            ],
-            body: body,
-            secretHeaders: ["x-goog-api-key"]
+    /// Asks Gemini to read `urls` (url_context tool) and answer `prompt`.
+    /// JSON mode cannot be combined with tools, so the prompt asks for JSON
+    /// text and the caller decodes `outputJSONData`.
+    func readPages(service: String, prompt: String, urls: [String]) async throws -> GeminiResponse {
+        let fullPrompt = prompt + "\n\nPages to read:\n" + urls.map { "- \($0)" }.joined(separator: "\n")
+        let request = GeminiRequest(
+            contents: [.init(parts: [.init(text: fullPrompt)])],
+            tools: [.init()],
+            generationConfig: .init(temperature: 0.1)
         )
-
-        let response = try await client.send(request, decoding: GeminiResponse.self)
-        guard let json = response.outputText, let jsonData = json.data(using: .utf8) else {
-            throw APIError.emptyResponse
-        }
-
-        let payload: ParsedMenuPayload
-        do {
-            payload = try JSONDecoder().decode(ParsedMenuPayload.self, from: jsonData)
-        } catch {
-            throw APIError.decoding(error.localizedDescription)
-        }
-
-        let name: String
-        if let returnedName = payload.restaurantName, !returnedName.isEmpty {
-            name = returnedName
-        } else {
-            name = restaurantName
-        }
-        return MenuResult(restaurantName: name, items: payload.items)
+        return try await send(service: service, model: AppConfig.geminiModel, request: request)
     }
 
-    // MARK: - Request
+    // MARK: - Menu text to JSON
 
-    private func makeRequest(menuText: String, restaurantName: String) -> GeminiRequest {
-        let allergenValues = Allergen.allCases.map(\.rawValue)
-
+    /// Turns pasted or scanned menu text into dishes using a response schema.
+    func parseMenu(text: String, restaurantName: String) async throws -> MenuResult {
         let prompt = """
         You turn raw restaurant menu text into structured data for a food app.
         Restaurant: \(restaurantName)
@@ -69,51 +39,87 @@ struct GeminiService {
         Rules:
         - Return every dish or drink on the menu as one item. Skip headings, hours and promotions.
         - "section" is the menu heading the item appears under (for example "Starters", "Mains", "Drinks").
-        - "description" is one short sentence describing the dish for a hungry customer.
+        - "description" is one short sentence describing the dish for a hungry customer. Use the menu's own words when it has them.
         - "price" is the price exactly as printed (for example "$14"), or null if none is shown.
-        - Estimate calories for the full portion a restaurant typically serves, as a realistic range:
-          calorieLow and calorieHigh are whole numbers no more than 40 percent apart.
-        - Estimate protein, carbs and fat in grams for the same portion.
-        - "ingredients" lists the main ingredients, at most 8.
-        - "allergens" may only use these values: \(allergenValues.joined(separator: ", ")).
+        - "ingredients" lists the main ingredients, at most 6.
+        - "allergens" may only use these values: \(Allergen.allCases.map(\.rawValue).joined(separator: ", ")).
+        - Scanned text can contain OCR mistakes; fix obvious ones.
 
         Menu text:
-        \(menuText)
+        \(text)
         """
 
+        let request = GeminiRequest(
+            contents: [.init(parts: [.init(text: prompt)])],
+            generationConfig: .init(
+                temperature: 0.2,
+                responseMimeType: "application/json",
+                responseSchema: Self.menuSchema
+            )
+        )
+        let response = try await send(service: "Gemini · menu parse", model: AppConfig.geminiModel, request: request)
+        guard let data = response.outputJSONData else { throw APIError.emptyResponse }
+        let payload: ParsedMenuPayload
+        do {
+            payload = try JSONDecoder().decode(ParsedMenuPayload.self, from: data)
+        } catch {
+            throw APIError.decoding(error.localizedDescription)
+        }
+        let name = payload.restaurantName.flatMap { $0.isEmpty ? nil : $0 } ?? restaurantName
+        return MenuResult(restaurantName: name, origin: .pasted, items: payload.items)
+    }
+
+    static let menuSchema: GeminiSchema = {
         let itemSchema = GeminiSchema.object(
             [
                 "name": .string(),
                 "section": .string(),
                 "description": .string(),
                 "price": .string(nullable: true),
-                "calorieLow": .integer(),
-                "calorieHigh": .integer(),
-                "proteinGrams": .integer(),
-                "carbsGrams": .integer(),
-                "fatGrams": .integer(),
                 "ingredients": .array(of: .string()),
-                "allergens": .array(of: .string(enumValues: allergenValues))
+                "allergens": .array(of: .string(enumValues: Allergen.allCases.map(\.rawValue)))
             ],
-            required: ["name", "section", "description", "calorieLow", "calorieHigh",
-                       "proteinGrams", "carbsGrams", "fatGrams", "ingredients", "allergens"]
+            required: ["name", "section", "description"]
         )
-
-        let responseSchema = GeminiSchema.object(
+        return GeminiSchema.object(
             [
                 "restaurantName": .string(nullable: true),
                 "items": .array(of: itemSchema)
             ],
             required: ["items"]
         )
+    }()
 
-        return GeminiRequest(
-            contents: [.init(role: "user", parts: [.init(text: prompt)])],
-            generationConfig: .init(
-                temperature: 0.2,
-                responseMimeType: "application/json",
-                responseSchema: responseSchema
-            )
+    // MARK: - Image generation
+
+    /// Generates one dish photo. Throws (usually HTTP 429) when the Google AI
+    /// project has no image quota, so callers treat it as optional.
+    func generateImage(prompt: String) async throws -> Data {
+        let request = GeminiRequest(
+            contents: [.init(parts: [.init(text: prompt)])],
+            generationConfig: .init(responseModalities: ["IMAGE"])
         )
+        let response = try await send(service: "Gemini · dish image", model: AppConfig.geminiImageModel, request: request)
+        guard let data = response.imageData else { throw APIError.emptyResponse }
+        return data
+    }
+
+    // MARK: - Shared
+
+    private func send(service: String, model: String, request body: GeminiRequest) async throws -> GeminiResponse {
+        let key = Secrets.geminiAPIKey
+        guard !key.isEmpty, !key.hasPrefix("PASTE_") else { throw APIError.missingKey("Gemini") }
+        guard let url = URL(string: "\(AppConfig.geminiBaseURL)/models/\(model):generateContent") else {
+            throw APIError.network("Invalid Gemini URL")
+        }
+        let request = APIRequest(
+            service: service,
+            method: .post,
+            url: url,
+            headers: ["Content-Type": "application/json", "x-goog-api-key": key],
+            body: try JSONEncoder().encode(body),
+            secretHeaders: ["x-goog-api-key"]
+        )
+        return try await client.send(request, decoding: GeminiResponse.self)
     }
 }

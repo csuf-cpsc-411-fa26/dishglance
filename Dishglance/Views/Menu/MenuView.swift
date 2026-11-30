@@ -2,105 +2,111 @@
 //  MenuView.swift
 //  Dishglance
 //
-//  Screen 3: the visual menu. A grid of dish cards, filterable by section.
+//  The visual menu: section chips on top, a two-column grid of dish photo
+//  cards below. Tapping a card opens the dish.
 //
 
 import SwiftUI
-import UIKit
+
+/// Navigation value for a dish: the item plus the restaurant it belongs to.
+struct DishContext: Hashable {
+    let item: MenuItem
+    let restaurantName: String
+    let restaurantAddress: String
+}
 
 struct MenuView: View {
     let menu: MenuResult
-    @State private var selectedSection: String = MenuView.allSections
+    var progress: DiscoveryProgress? = nil
+    var isResolvingPhotos = false
 
-    private static let allSections = "All"
-
-    private let columns = [GridItem(.adaptive(minimum: 160), spacing: 12)]
-
-    private var sectionOptions: [String] {
-        [Self.allSections] + menu.sectionNames
-    }
+    @State private var selectedSection: String? = nil
+    private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
     /// Sections to show, in menu order, after applying the filter.
     private var visibleSections: [String] {
-        selectedSection == Self.allSections ? menu.sectionNames : [selectedSection]
+        guard let selected = selectedSection, menu.sectionNames.contains(selected) else { return menu.sectionNames }
+        return [selected]
     }
 
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 24, pinnedViews: []) {
-                summary
-
+            LazyVStack(alignment: .leading, spacing: 20) {
+                header
                 ForEach(visibleSections, id: \.self) { section in
-                    VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 10) {
                         Text(section)
                             .font(.title3.weight(.semibold))
+                            .padding(.horizontal)
                         LazyVGrid(columns: columns, spacing: 12) {
                             ForEach(menu.itemsBySection[section] ?? []) { item in
-                                NavigationLink(value: item) {
-                                    DishCardView(item: item)
+                                NavigationLink(value: DishContext(item: item, restaurantName: menu.restaurantName, restaurantAddress: menu.restaurantAddress)) {
+                                    DishCardView(item: item, isResolving: isResolvingPhotos && !item.hasImage)
                                 }
                                 .buttonStyle(.plain)
-                                .transition(.scale(scale: 0.92).combined(with: .opacity))
                             }
                         }
+                        .padding(.horizontal)
                     }
                 }
             }
-            .padding()
+            .padding(.vertical)
             .animation(.snappy, value: selectedSection)
         }
         .background(Color(.systemGroupedBackground))
-        .navigationTitle(menu.restaurantName)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Picker("Section", selection: $selectedSection) {
-                        ForEach(sectionOptions, id: \.self) { section in
-                            Text(section).tag(section)
-                        }
-                    }
-                } label: {
-                    Label("Filter", systemImage: "line.3.horizontal.decrease.circle")
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if menu.sectionNames.count > 1 { sectionChips }
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 6) {
+            Text("\(menu.items.count) dishes")
+            Text("·").foregroundStyle(.tertiary)
+            if isResolvingPhotos, let progress {
+                ProgressView().controlSize(.mini)
+                Text("Photos \(progress.photosDone) of \(progress.photosTotal)")
+            } else {
+                Text("\(menu.itemsWithPhotos) photos")
+            }
+            Text("·").foregroundStyle(.tertiary)
+            Text(menu.origin.label)
+        }
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal)
+    }
+
+    private var sectionChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                chip("All", isSelected: selectedSection == nil) { selectedSection = nil }
+                ForEach(menu.sectionNames, id: \.self) { section in
+                    chip(section, isSelected: selectedSection == section) { selectedSection = section }
                 }
             }
+            .padding(.horizontal)
+            .padding(.vertical, 8)
         }
+        .background(.bar)
     }
 
-    private var summary: some View {
-        let calories = menu.items.map(\.calorieLow)
-        let lightest = calories.min() ?? 0
-        let heaviest = menu.items.map(\.calorieHigh).max() ?? 0
-        return HStack(spacing: 16) {
-            SummaryStat(value: "\(menu.items.count)", label: "dishes")
-            SummaryStat(value: "\(menu.sectionNames.count)", label: "sections")
-            SummaryStat(value: "\(lightest)–\(heaviest)", label: "cal range")
+    private func chip(_ title: String, isSelected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.subheadline.weight(.medium))
+                .padding(.horizontal, 14)
+                .frame(minHeight: 36)
+                .background(isSelected ? Color.accentColor : Color(.secondarySystemGroupedBackground), in: Capsule())
+                .foregroundStyle(isSelected ? .white : .primary)
         }
-    }
-}
-
-private struct SummaryStat: View {
-    let value: String
-    let label: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(value)
-                .font(.headline.monospacedDigit())
-            Text(label)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 12))
+        .buttonStyle(.plain)
     }
 }
 
 #Preview {
     NavigationStack {
         MenuView(menu: MenuResult(restaurantName: SampleMenu.restaurantName, items: SampleMenu.previewItems))
-            .navigationDestination(for: MenuItem.self) { DishDetailView(item: $0) }
     }
     .environment(APILog.shared)
 }

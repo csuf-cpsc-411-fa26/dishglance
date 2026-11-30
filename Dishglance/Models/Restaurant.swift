@@ -14,6 +14,7 @@ struct Restaurant: Identifiable, Hashable {
     let address: String
     let phone: String?
     let website: URL?
+    let city: String
     let latitude: Double
     let longitude: Double
 
@@ -23,6 +24,7 @@ struct Restaurant: Identifiable, Hashable {
         address: String,
         phone: String? = nil,
         website: URL? = nil,
+        city: String = "",
         latitude: Double,
         longitude: Double
     ) {
@@ -31,6 +33,7 @@ struct Restaurant: Identifiable, Hashable {
         self.address = address
         self.phone = phone
         self.website = website
+        self.city = city
         self.latitude = latitude
         self.longitude = longitude
     }
@@ -43,6 +46,7 @@ struct Restaurant: Identifiable, Hashable {
             address: placemark.title ?? "",
             phone: mapItem.phoneNumber,
             website: mapItem.url,
+            city: placemark.locality ?? "",
             latitude: placemark.coordinate.latitude,
             longitude: placemark.coordinate.longitude
         )

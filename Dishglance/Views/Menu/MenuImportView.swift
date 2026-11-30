@@ -2,54 +2,89 @@
 //  MenuImportView.swift
 //  Dishglance
 //
-//  Screen 2: paste a restaurant's menu text, then Gemini turns it into a
-//  visual menu. (Camera scanning and website import come in a later build.)
+//  Fallback when a menu is not online: photograph the printed menu (or
+//  pick a photo), Vision reads the text, Gemini structures it, and every
+//  dish still gets a picture. Pasting text works too.
 //
 
 import SwiftUI
 import SwiftData
+import PhotosUI
 
 struct MenuImportView: View {
     @State private var viewModel: MenuImportViewModel
     @State private var builtMenu: MenuResult?
     @State private var showError = false
+    @State private var showCamera = false
+    @State private var pickedPhoto: PhotosPickerItem?
     @FocusState private var editorFocused: Bool
     @Environment(\.modelContext) private var modelContext
 
-    init(restaurant: Restaurant) {
+    init(restaurant: Restaurant?) {
         _viewModel = State(initialValue: MenuImportViewModel(restaurant: restaurant))
     }
 
     var body: some View {
         Form {
-            Section {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(viewModel.restaurant.name)
-                        .font(.title3.weight(.semibold))
-                    if !viewModel.restaurant.address.isEmpty {
-                        Text(viewModel.restaurant.address)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    if let website = viewModel.restaurant.website {
-                        Link(destination: website) {
-                            Label("Open website menu", systemImage: "safari")
-                                .font(.footnote)
+            if viewModel.restaurant == nil {
+                Section("Restaurant") {
+                    TextField("Restaurant name", text: $viewModel.restaurantName)
+                        .textInputAutocapitalization(.words)
+                }
+            } else {
+                Section {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(viewModel.restaurantName).font(.headline)
+                        if let address = viewModel.restaurant?.address, !address.isEmpty {
+                            Text(address).font(.footnote).foregroundStyle(.secondary)
                         }
-                        .padding(.top, 4)
                     }
                 }
-                .padding(.vertical, 4)
             }
 
             Section {
+                if let image = viewModel.scannedImage {
+                    HStack(spacing: 12) {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 72, height: 72)
+                            .clipShape(.rect(cornerRadius: 10))
+                        if viewModel.isScanning {
+                            HStack(spacing: 8) {
+                                ProgressView().controlSize(.small)
+                                Text("Reading the text…")
+                            }
+                            .foregroundStyle(.secondary)
+                        } else if let error = viewModel.scanError {
+                            Text(error).font(.footnote).foregroundStyle(.red)
+                        } else {
+                            Text("Text added below. Check it, then build the menu.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                if CameraPicker.isAvailable {
+                    Button("Take a photo of the menu", systemImage: "camera") { showCamera = true }
+                }
+                PhotosPicker(selection: $pickedPhoto, matching: .images) {
+                    Label("Choose a photo", systemImage: "photo.on.rectangle")
+                }
+            } header: {
+                Text("Scan the printed menu")
+            } footer: {
+                Text("Hold the camera straight above the page. One page at a time works best.")
+            }
+            .disabled(viewModel.isScanning || viewModel.state.isLoading)
+
+            Section {
                 TextEditor(text: $viewModel.menuText)
-                    .frame(minHeight: 220)
+                    .frame(minHeight: 160)
                     .font(.callout.monospaced())
                     .focused($editorFocused)
                     .overlay(alignment: .topLeading) {
                         if viewModel.menuText.isEmpty {
-                            Text("Paste the menu text here…")
+                            Text("Or paste the menu text here…")
                                 .foregroundStyle(.tertiary)
                                 .padding(.top, 8)
                                 .padding(.leading, 5)
@@ -58,8 +93,6 @@ struct MenuImportView: View {
                     }
             } header: {
                 Text("Menu text")
-            } footer: {
-                Text("Copy the menu from the restaurant's website, or try the sample menu.")
             }
 
             Section {
@@ -70,15 +103,15 @@ struct MenuImportView: View {
                     HStack {
                         Spacer()
                         if viewModel.state.isLoading {
-                            ProgressView()
-                                .padding(.trailing, 6)
-                            Text("Reading the menu…")
+                            ProgressView().padding(.trailing, 6)
+                            Text("Building the menu…")
                         } else {
-                            Label("Build visual menu", systemImage: "sparkles")
+                            Label("Build menu with photos", systemImage: "sparkles")
                         }
                         Spacer()
                     }
                     .font(.headline)
+                    .frame(minHeight: 32)
                 }
                 .disabled(!viewModel.canBuild)
 
@@ -88,15 +121,28 @@ struct MenuImportView: View {
                 .disabled(viewModel.state.isLoading)
             }
         }
-        .navigationTitle("Import Menu")
+        .navigationTitle("Scan a menu")
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $builtMenu) { menu in
-            MenuView(menu: menu)
+            MenuScreen(source: .menu(menu))
+        }
+        .fullScreenCover(isPresented: $showCamera) {
+            CameraPicker { image in Task { await viewModel.scan(image) } }
+                .ignoresSafeArea()
+        }
+        .onChange(of: pickedPhoto) { _, newValue in
+            guard let newValue else { return }
+            Task {
+                if let data = try? await newValue.loadTransferable(type: Data.self), let image = UIImage(data: data) {
+                    await viewModel.scan(image)
+                }
+                pickedPhoto = nil
+            }
         }
         .alert("Couldn't build the menu", isPresented: $showError) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text(viewModel.state.errorMessage ?? "Something went wrong.")
+            Text(viewModel.state.errorMessage ?? "Something went wrong. Your text is still here, so you can try again.")
         }
     }
 
@@ -111,13 +157,8 @@ struct MenuImportView: View {
 
 #Preview {
     NavigationStack {
-        MenuImportView(restaurant: Restaurant(
-            name: SampleMenu.restaurantName,
-            address: "123 Harbor Blvd, Newport Beach, CA",
-            latitude: 33.6,
-            longitude: -117.9
-        ))
+        MenuImportView(restaurant: nil)
     }
     .environment(APILog.shared)
-    .modelContainer(for: SavedMenu.self, inMemory: true)
+    .modelContainer(for: [SavedMenu.self, FavoriteDish.self], inMemory: true)
 }

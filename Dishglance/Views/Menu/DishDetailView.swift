@@ -2,36 +2,60 @@
 //  DishDetailView.swift
 //  Dishglance
 //
-//  Screen 4: one dish in detail, with the AI calorie estimate, macros,
-//  allergens, and a USDA FoodData Central comparison (GET request).
+//  Screen 3: one dish, photo first. Heart it to save it to Favorites
+//  (SwiftData). An optional USDA FoodData Central lookup (GET request)
+//  shows verified nutrition for similar foods.
 //
 
 import SwiftUI
-import UIKit
+import SwiftData
 
 struct DishDetailView: View {
-    let item: MenuItem
+    let context: DishContext
+    @Environment(\.modelContext) private var modelContext
+    @State private var isFavorite = false
     @State private var nutrition = NutritionCheckViewModel()
-    @AppStorage("showMacros") private var showMacros = true
+    @State private var showNutrition = false
+
+    private var item: MenuItem { context.item }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                DishImagePlaceholder(section: item.section)
-                    .frame(height: 220)
+                DishPhotoView(item: item)
+                    .frame(height: 260)
                     .clipShape(.rect(cornerRadius: 18))
+                    .overlay(alignment: .bottomLeading) {
+                        if let source = item.imageSource {
+                            Text(source.label)
+                                .font(.caption2.weight(.medium))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(.thinMaterial, in: Capsule())
+                                .padding(10)
+                        }
+                    }
 
                 header
-                calorieCard
-                if !item.allergens.isEmpty { allergenSection }
-                if !item.ingredients.isEmpty { ingredientSection }
-                usdaSection
+                if !item.ingredients.isEmpty || !item.allergens.isEmpty { detailsCard }
+                nutritionSection
             }
             .padding()
         }
         .background(Color(.systemGroupedBackground))
         .navigationTitle(item.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(isFavorite ? "Remove from favorites" : "Add to favorites",
+                       systemImage: isFavorite ? "heart.fill" : "heart") {
+                    toggleFavorite()
+                }
+                .tint(isFavorite ? .red : .accentColor)
+                .sensoryFeedback(.success, trigger: isFavorite)
+            }
+        }
+        .task { isFavorite = fetchFavorite() != nil }
     }
 
     // MARK: - Sections
@@ -42,11 +66,11 @@ struct DishDetailView: View {
                 Text(item.name)
                     .font(.title2.weight(.bold))
                 Spacer()
-                if let price = item.price {
+                if let price = item.price, !price.isEmpty {
                     Text(price).font(.title3.weight(.semibold))
                 }
             }
-            Text(item.section.uppercased())
+            Text("\(item.section.uppercased()) · \(context.restaurantName)")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
             if !item.itemDescription.isEmpty {
@@ -56,182 +80,106 @@ struct DishDetailView: View {
         }
     }
 
-    private var calorieCard: some View {
+    private var detailsCard: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(item.calorieText)
-                    .font(.title.weight(.bold).monospacedDigit())
-                Text("AI estimate")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Toggle("Show macros", isOn: $showMacros.animation(.snappy))
-                .font(.subheadline)
-            if showMacros {
-                HStack(spacing: 10) {
-                    MacroPill(label: "Protein", grams: item.proteinGrams)
-                    MacroPill(label: "Carbs", grams: item.carbsGrams)
-                    MacroPill(label: "Fat", grams: item.fatGrams)
-                }
-                .transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
-        .padding()
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
-    }
-
-    private var allergenSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Contains").font(.headline)
-            FlowRow(items: item.allergens.sorted { $0.label < $1.label }.map(\.label), tint: .orange)
-        }
-    }
-
-    private var ingredientSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Main ingredients").font(.headline)
-            FlowRow(items: item.ingredients, tint: .accentColor)
-        }
-    }
-
-    private var usdaSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Compare with USDA").font(.headline)
-                Spacer()
-                Button {
-                    Task { await nutrition.lookUp(item.name) }
-                } label: {
-                    if nutrition.state.isLoading {
-                        ProgressView()
-                    } else {
-                        Text("Look up")
-                    }
-                }
-                .buttonStyle(.bordered)
-                .disabled(nutrition.state.isLoading)
-            }
-
-            switch nutrition.state {
-            case .idle:
-                Text("Checks USDA FoodData Central for verified nutrition on similar foods (per 100 g).")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            case .loading:
-                EmptyView()
-            case .loaded(let foods) where foods.isEmpty:
-                Text("No close USDA match for this dish.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            case .loaded(let foods):
-                ForEach(foods) { food in
-                    USDAFoodRow(food: food)
-                }
-            case .failed(let message):
-                Label(message, systemImage: "exclamationmark.triangle")
-                    .font(.footnote)
-                    .foregroundStyle(.red)
-            }
-        }
-        .padding()
-        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
-    }
-}
-
-// MARK: - Small components
-
-private struct MacroPill: View {
-    let label: String
-    let grams: Int?
-
-    var body: some View {
-        VStack(spacing: 2) {
-            Text(grams.map { "\($0) g" } ?? "–")
-                .font(.headline.monospacedDigit())
-            Text(label)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 10)
-        .background(Color(.tertiarySystemGroupedBackground), in: .rect(cornerRadius: 12))
-    }
-}
-
-private struct USDAFoodRow: View {
-    let food: USDAFood
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(food.description.capitalized)
-                .font(.subheadline.weight(.medium))
-                .lineLimit(2)
-            HStack(spacing: 12) {
-                if let calories = food.calories {
-                    Text("\(Int(calories)) kcal")
-                }
-                if let protein = food.protein {
-                    Text("P \(protein, specifier: "%.0f") g")
-                }
-                if let carbs = food.carbs {
-                    Text("C \(carbs, specifier: "%.0f") g")
-                }
-                if let fat = food.fat {
-                    Text("F \(fat, specifier: "%.0f") g")
+            if !item.ingredients.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Ingredients").font(.subheadline.weight(.semibold))
+                    Text(item.ingredients.joined(separator: ", "))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
             }
-            .font(.caption.monospacedDigit())
-            .foregroundStyle(.secondary)
-            Text("FDC ID \(String(food.fdcId)) · per 100 g")
-                .font(.caption2)
-                .foregroundStyle(.tertiary)
-        }
-        .padding(.vertical, 4)
-    }
-}
-
-/// Simple wrapping row of capsule tags.
-struct FlowRow: View {
-    let items: [String]
-    let tint: Color
-
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 6) { tags }
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(chunked(), id: \.self) { row in
+            if !item.allergens.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Contains").font(.subheadline.weight(.semibold))
                     HStack(spacing: 6) {
-                        ForEach(row, id: \.self) { tag($0) }
+                        ForEach(Array(item.allergens).sorted { $0.label < $1.label }, id: \.self) { allergen in
+                            Text(allergen.label)
+                                .font(.caption.weight(.medium))
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 4)
+                                .background(Color.orange.opacity(0.15), in: Capsule())
+                        }
                     }
                 }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
     }
 
-    private var tags: some View {
-        ForEach(items, id: \.self) { tag($0) }
-    }
-
-    private func tag(_ text: String) -> some View {
-        Text(text)
-            .font(.caption.weight(.medium))
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
-            .background(tint.opacity(0.15), in: .capsule)
-            .foregroundStyle(tint)
-    }
-
-    /// Rows of three tags each, used when one line doesn't fit.
-    private func chunked() -> [[String]] {
-        stride(from: 0, to: items.count, by: 3).map {
-            Array(items[$0..<min($0 + 3, items.count)])
+    private var nutritionSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Nutrition").font(.subheadline.weight(.semibold))
+                Spacer()
+                if !showNutrition {
+                    Button("Look up") {
+                        showNutrition = true
+                        Task { await nutrition.lookUp(item.name) }
+                    }
+                    .font(.subheadline)
+                }
+            }
+            if showNutrition {
+                switch nutrition.state {
+                case .idle, .loading:
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("Checking USDA FoodData Central…").foregroundStyle(.secondary)
+                    }
+                    .font(.subheadline)
+                case .loaded(let foods) where foods.isEmpty:
+                    Text("No similar food found in the USDA database.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                case .loaded(let foods):
+                    ForEach(foods) { food in
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(food.description).font(.subheadline)
+                            Text(food.summaryLine).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Text("Per 100 g, from USDA FoodData Central.")
+                        .font(.caption2).foregroundStyle(.tertiary)
+                case .failed(let message):
+                    Text(message).font(.subheadline).foregroundStyle(.red)
+                }
+            } else {
+                Text("Compare with verified USDA data for similar foods.")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+        .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 16))
+    }
+
+    // MARK: - Favorites (SwiftData)
+
+    private func fetchFavorite() -> FavoriteDish? {
+        let id = item.id
+        let descriptor = FetchDescriptor<FavoriteDish>(predicate: #Predicate { $0.dishID == id })
+        return try? modelContext.fetch(descriptor).first
+    }
+
+    private func toggleFavorite() {
+        if let existing = fetchFavorite() {
+            modelContext.delete(existing)
+            isFavorite = false
+        } else {
+            modelContext.insert(FavoriteDish(item: item, restaurantName: context.restaurantName, restaurantAddress: context.restaurantAddress))
+            isFavorite = true
+        }
+        try? modelContext.save()
     }
 }
 
 #Preview {
     NavigationStack {
-        DishDetailView(item: SampleMenu.previewItems[1])
+        DishDetailView(context: DishContext(item: SampleMenu.previewItems[0], restaurantName: SampleMenu.restaurantName, restaurantAddress: ""))
     }
     .environment(APILog.shared)
+    .modelContainer(for: [SavedMenu.self, FavoriteDish.self], inMemory: true)
 }

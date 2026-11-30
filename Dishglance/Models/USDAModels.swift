@@ -29,6 +29,16 @@ struct USDAFood: Decodable, Identifiable, Hashable {
     var carbs: Double? { nutrient(number: "205") }
     var fat: Double? { nutrient(number: "204") }
 
+    /// One line such as "280 kcal · 12 g protein · 30 g carbs · 13 g fat".
+    var summaryLine: String {
+        var parts: [String] = []
+        if let calories { parts.append("\(Int(calories.rounded())) kcal") }
+        if let protein { parts.append("\(Int(protein.rounded())) g protein") }
+        if let carbs { parts.append("\(Int(carbs.rounded())) g carbs") }
+        if let fat { parts.append("\(Int(fat.rounded())) g fat") }
+        return parts.isEmpty ? "No nutrient data" : parts.joined(separator: " · ")
+    }
+
     private func nutrient(number: String, unit: String? = nil) -> Double? {
         foodNutrients?.first { nutrient in
             guard nutrient.nutrientNumber == number else { return false }
