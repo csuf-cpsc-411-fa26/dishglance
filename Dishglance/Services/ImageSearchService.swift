@@ -2,29 +2,35 @@
 //  ImageSearchService.swift
 //  Dishglance
 //
-//  GET requests to the Google Custom Search JSON API (Programmable Search).
-//  Used two ways: a web search to find a restaurant's menu pages, and an
-//  image search to find a real photo of a dish. Skipped when no key is set.
+//  POST requests to the Serper.dev API, which returns Google Search and
+//  Google Images results as JSON. Used two ways: a web search to find a
+//  restaurant's menu pages, and an image search to find a real photo of a
+//  dish. Skipped when no key is set. (Google's own Custom Search JSON API
+//  is closed to new customers as of 2026, so Serper stands in for it.)
 //
 
 import Foundation
 
-struct GoogleSearchResponse: Decodable {
-    let items: [Item]?
+struct SerperImageResponse: Decodable {
+    let images: [Item]?
 
     struct Item: Decodable {
-        let link: String
-        let displayLink: String?
         let title: String?
-        let mime: String?
-        let image: ImageInfo?
+        let imageUrl: String
+        let imageWidth: Int?
+        let imageHeight: Int?
+        let source: String?
+        let domain: String?
+        let link: String?
     }
+}
 
-    struct ImageInfo: Decodable {
-        let width: Int?
-        let height: Int?
-        let thumbnailLink: String?
-        let contextLink: String?
+struct SerperWebResponse: Decodable {
+    let organic: [Item]?
+
+    struct Item: Decodable {
+        let title: String?
+        let link: String
     }
 }
 
@@ -32,51 +38,47 @@ struct GoogleSearchResponse: Decodable {
 struct ImageSearchService {
     var client = APIClient()
 
-    /// Web pages matching the query, for example "Darya Irvine menu".
+    /// Web pages matching the query, for example "Darya Santa Ana menu".
     func searchPages(query: String, count: Int = 5) async throws -> [URL] {
-        let response = try await search(query: query, count: count, images: false)
-        return (response.items ?? []).compactMap { URL(string: $0.link) }
+        let data = try await send(path: "search", query: query, count: count, service: "Serper · menu pages")
+        let response = try Self.decode(SerperWebResponse.self, from: data)
+        return (response.organic ?? []).compactMap { URL(string: $0.link) }
     }
 
     /// Best photo for a dish. `preferHost` ranks results from the restaurant's
     /// own site first, so the real menu photo wins over a lookalike.
     func searchDishPhoto(restaurant: String, dish: String, preferHost: String?) async throws -> URL? {
-        let response = try await search(query: "\(restaurant) \(dish)", count: 5, images: true)
-        let items = (response.items ?? []).filter { item in
-            guard let url = URL(string: item.link) else { return false }
-            let w = item.image?.width ?? 0, h = item.image?.height ?? 0
-            return url.scheme == "https" && (w == 0 || (w >= 300 && h >= 200))
+        let data = try await send(path: "images", query: "\(restaurant) \(dish)", count: 10, service: "Serper · dish photo")
+        let response = try Self.decode(SerperImageResponse.self, from: data)
+        let items = (response.images ?? []).filter { item in
+            guard let url = URL(string: item.imageUrl), url.scheme == "https" else { return false }
+            let w = item.imageWidth ?? 0, h = item.imageHeight ?? 0
+            return w == 0 || (w >= 300 && h >= 200)
         }
         let own = items.first { item in
-            guard let host = preferHost, let display = item.displayLink else { return false }
-            return display.lowercased().contains(host.lowercased())
+            guard let host = preferHost?.lowercased().replacingOccurrences(of: "www.", with: "") else { return false }
+            return (item.domain ?? "").lowercased().contains(host)
         }
-        return (own ?? items.first).flatMap { URL(string: $0.link) }
+        return (own ?? items.first).flatMap { URL(string: $0.imageUrl) }
     }
 
-    private func search(query: String, count: Int, images: Bool) async throws -> GoogleSearchResponse {
-        guard AppConfig.hasGoogleSearch else { throw APIError.missingKey("Google Search") }
-        var components = URLComponents(string: AppConfig.googleSearchURL)
-        var query = [
-            URLQueryItem(name: "q", value: query),
-            URLQueryItem(name: "num", value: String(min(max(count, 1), 10))),
-            URLQueryItem(name: "safe", value: "active"),
-            URLQueryItem(name: "cx", value: Secrets.googleSearchEngineID),
-            URLQueryItem(name: "key", value: Secrets.googleSearchAPIKey)
-        ]
-        if images {
-            query.append(URLQueryItem(name: "searchType", value: "image"))
-            query.append(URLQueryItem(name: "imgType", value: "photo"))
-        }
-        components?.queryItems = query
-        guard let url = components?.url else { throw APIError.network("Invalid search URL") }
+    private func send(path: String, query: String, count: Int, service: String) async throws -> Data {
+        guard AppConfig.hasImageSearch else { throw APIError.missingKey("Serper") }
+        guard let url = URL(string: "\(AppConfig.serperBaseURL)/\(path)") else { throw APIError.network("Invalid search URL") }
+        let body = try JSONSerialization.data(withJSONObject: ["q": query, "num": min(max(count, 1), 10), "gl": "us", "hl": "en"])
         let request = APIRequest(
-            service: images ? "Google Search · dish photo" : "Google Search · menu pages",
-            method: .get,
+            service: service,
+            method: .post,
             url: url,
-            headers: ["Accept": "application/json"],
-            secretQueryItems: ["key", "cx"]
+            headers: ["Content-Type": "application/json", "X-API-KEY": Secrets.serperAPIKey],
+            body: body,
+            secretHeaders: ["X-API-KEY"]
         )
-        return try await client.send(request, decoding: GoogleSearchResponse.self)
+        return try await client.send(request)
+    }
+
+    private static func decode<T: Decodable>(_ type: T.Type, from data: Data) throws -> T {
+        do { return try JSONDecoder().decode(T.self, from: data) }
+        catch { throw APIError.decoding(error.localizedDescription) }
     }
 }

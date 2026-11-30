@@ -20,7 +20,7 @@ enum AppConfig {
 
     static let geminiBaseURL = "https://generativelanguage.googleapis.com/v1beta"
     static let usdaBaseURL = "https://api.nal.usda.gov/fdc/v1"
-    static let googleSearchURL = "https://www.googleapis.com/customsearch/v1"
+    static let serperBaseURL = "https://google.serper.dev"
 
     /// How many menu pages Gemini reads in one request.
     static let maxMenuPagesPerRequest = 8
@@ -36,7 +36,7 @@ enum AppConfig {
         )
     }
 
-    static var hasGoogleSearch: Bool {
-        !Secrets.googleSearchAPIKey.isEmpty && !Secrets.googleSearchEngineID.isEmpty
+    static var hasImageSearch: Bool {
+        !Secrets.serperAPIKey.isEmpty
     }
 }

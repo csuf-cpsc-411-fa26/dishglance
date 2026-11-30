@@ -45,7 +45,7 @@ struct MenuDiscoveryService {
             // deterministic and catches "/menu/" style links Gemini can miss.
             candidates.append(contentsOf: await Self.harvestMenuLinks(from: site))
         }
-        if AppConfig.hasGoogleSearch {
+        if AppConfig.hasImageSearch {
             let query = "\(restaurant.name) \(restaurant.city) menu"
             let found = (try? await search.searchPages(query: query, count: 5)) ?? []
             candidates.append(contentsOf: found.map(\.absoluteString))

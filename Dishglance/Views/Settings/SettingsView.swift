@@ -19,14 +19,14 @@ struct SettingsView: View {
             Form {
                 Section {
                     Toggle("Find photos on the web", isOn: $allowWebPhotos)
-                        .disabled(!AppConfig.hasGoogleSearch)
+                        .disabled(!AppConfig.hasImageSearch)
                     Toggle("Generate missing photos with AI", isOn: $allowGeneratedImages)
                 } header: {
                     Text("Dish photos")
                 } footer: {
-                    Text(AppConfig.hasGoogleSearch
+                    Text(AppConfig.hasImageSearch
                          ? "Photos from the restaurant's own site always come first. Web photos and AI images only fill the gaps."
-                         : "Web photo search is off because no Google Search key is set in Secrets.swift. Photos from the restaurant's own site and AI images still work.")
+                         : "Web photo search is off because no Serper key is set in Secrets.swift. Photos from the restaurant's own site and AI images still work.")
                 }
 
                 Section {
@@ -49,7 +49,7 @@ struct SettingsView: View {
                     }
                     LabeledContent("Menu reading", value: AppConfig.geminiModel)
                     LabeledContent("Image generation", value: AppConfig.geminiImageModel)
-                    LabeledContent("Web search", value: AppConfig.hasGoogleSearch ? "Google Programmable Search" : "Not configured")
+                    LabeledContent("Web search", value: AppConfig.hasImageSearch ? "Serper (Google results)" : "Not configured")
                     LabeledContent("Nutrition data", value: "USDA FoodData Central")
                 } header: {
                     Text("Developer")

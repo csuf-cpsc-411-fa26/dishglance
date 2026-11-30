@@ -65,7 +65,7 @@ struct DishImageResolver {
         }
 
         // 2. Web image search.
-        if options.allowWebSearch, AppConfig.hasGoogleSearch,
+        if options.allowWebSearch, AppConfig.hasImageSearch,
            let url = try? await search.searchDishPhoto(restaurant: restaurant, dish: item.name, preferHost: host),
            let data = try? await store.download(url), let file = try? store.save(data, for: item.id) {
             item.imageURL = url.absoluteString
