@@ -23,7 +23,13 @@ struct MenuView: View {
     var onRefresh: (() async -> Void)? = nil
 
     @State private var selectedSection: String? = nil
-    private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// Two columns normally; one at accessibility text sizes so names stay whole.
+    private var columns: [GridItem] {
+        let count = dynamicTypeSize.isAccessibilitySize ? 1 : 2
+        return Array(repeating: GridItem(.flexible(), spacing: 12), count: count)
+    }
 
     /// Sections to show, in menu order, after applying the filter.
     private var visibleSections: [String] {
@@ -68,21 +74,36 @@ struct MenuView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 6) {
-            Text("\(menu.items.count) dishes")
-            Text("·").foregroundStyle(.tertiary)
-            if isResolvingPhotos, let progress {
-                ProgressView().controlSize(.mini)
-                Text("Photos \(progress.photosDone) of \(progress.photosTotal)")
-            } else {
-                Text("\(menu.itemsWithPhotos) photos")
+        // One line when it fits, otherwise a short column without the dots.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                Text("\(menu.items.count) dishes")
+                Text("·").foregroundStyle(.tertiary)
+                photosLine
+                Text("·").foregroundStyle(.tertiary)
+                Text(menu.origin.label)
             }
-            Text("·").foregroundStyle(.tertiary)
-            Text(menu.origin.label)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(menu.items.count) dishes")
+                photosLine
+                Text(menu.origin.label)
+            }
         }
         .font(.footnote)
         .foregroundStyle(.secondary)
         .padding(.horizontal)
+    }
+
+    @ViewBuilder
+    private var photosLine: some View {
+        if isResolvingPhotos, let progress {
+            HStack(spacing: 6) {
+                ProgressView().controlSize(.mini)
+                Text("Photos \(progress.photosDone) of \(progress.photosTotal)")
+            }
+        } else {
+            Text("\(menu.itemsWithPhotos) photos")
+        }
     }
 
     private var sectionChips: some View {

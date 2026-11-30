@@ -10,11 +10,12 @@ import SwiftUI
 struct DishCardView: View {
     let item: MenuItem
     var isResolving = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             DishPhotoView(item: item, isResolving: isResolving)
-                .frame(height: 140)
+                .frame(height: dynamicTypeSize.isAccessibilitySize ? 200 : 140)
                 .aiBadge(for: item, size: 24, inset: 8)
                 .accessibilityHidden(true)
 

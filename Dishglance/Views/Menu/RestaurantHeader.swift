@@ -12,6 +12,7 @@ import SwiftUI
 
 struct RestaurantHeader: View {
     let menu: MenuResult
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -23,11 +24,14 @@ struct RestaurantHeader: View {
                     Text(menu.restaurantAddress)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                        .lineLimit(3)
                 }
             }
             if directionsURL != nil || phoneURL != nil || websiteURL != nil {
-                HStack(spacing: 8) {
+                // Three buttons share a row at normal sizes; at accessibility
+                // text sizes they stack so no label is cut off.
+                let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+                layout {
                     if let directionsURL {
                         action("Directions", systemImage: "arrow.triangle.turn.up.right.diamond.fill", url: directionsURL, prominent: true)
                     }
