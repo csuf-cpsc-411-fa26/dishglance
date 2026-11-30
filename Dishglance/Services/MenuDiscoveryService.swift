@@ -36,6 +36,14 @@ struct MenuDiscoveryService {
     /// Hosts that block automated readers or never hold a full menu.
     private static let skippedHosts = ["yelp.com", "facebook.com", "instagram.com", "tripadvisor.com", "google.com", "maps.apple.com"]
 
+    /// True when Apple Maps' "website" is really a listing on someone else's
+    /// site (a Facebook page, a Yelp profile). Those pages hold neither the
+    /// restaurant's menu nor its logo.
+    static func isThirdPartyListing(_ url: URL) -> Bool {
+        guard let host = url.host?.lowercased() else { return true }
+        return skippedHosts.contains { host == $0 || host.hasSuffix("." + $0) }
+    }
+
     func discover(restaurant: Restaurant, onStep: @MainActor (DiscoveryStep) -> Void) async throws -> MenuResult {
         onStep(.findingPages)
         var candidates: [String] = []

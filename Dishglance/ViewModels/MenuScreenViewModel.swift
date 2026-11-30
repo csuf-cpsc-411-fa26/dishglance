@@ -57,9 +57,15 @@ final class MenuScreenViewModel {
     /// Loads the menu. A saved copy wins unless `force` asks for a fresh read.
     func load(context: ModelContext, force: Bool = false) async {
         guard phase != .loading else { return }
+        // `.task` runs again whenever the screen reappears (for example after a
+        // dish detail is popped). The loaded menu already carries its photo
+        // file names, so reloading would only restart the photo search.
+        if phase == .loaded, !force { return }
         switch source {
         case .menu(let existing):
-            menu = existing
+            // A scanned menu arrives as a value captured before any photo was
+            // found; the saved copy has the photos that were resolved since.
+            menu = Self.savedMenu(id: existing.id, in: context)?.menuResult ?? existing
             phase = .loaded
             startPhotoResolution(context: context)
 
@@ -132,7 +138,7 @@ final class MenuScreenViewModel {
     private func resolveLogo(context: ModelContext) async {
         guard let current = menu, current.logoFile == nil else { return }
         var candidates: [String] = current.logoURL.map { [$0] } ?? []
-        if let site = current.restaurantWebsite.flatMap(URL.init(string:)) {
+        if let site = current.restaurantWebsite.flatMap(URL.init(string:)), !MenuDiscoveryService.isThirdPartyListing(site) {
             candidates += await MenuDiscoveryService.harvestHomepage(from: site).logoCandidates
         }
         // Declared icons can 404 (Din Tai Fung's hashed icon routes do), so
@@ -166,10 +172,13 @@ final class MenuScreenViewModel {
         try? context.save()
     }
 
-    private static func persist(_ menu: MenuResult, in context: ModelContext) {
-        let id = menu.id
+    static func savedMenu(id: UUID, in context: ModelContext) -> SavedMenu? {
         let descriptor = FetchDescriptor<SavedMenu>(predicate: #Predicate { $0.menuID == id })
-        if let saved = try? context.fetch(descriptor).first {
+        return try? context.fetch(descriptor).first
+    }
+
+    private static func persist(_ menu: MenuResult, in context: ModelContext) {
+        if let saved = savedMenu(id: menu.id, in: context) {
             saved.items = menu.items
             saved.logoURL = menu.logoURL
             saved.logoFile = menu.logoFile
