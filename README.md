@@ -21,7 +21,7 @@ At a Persian restaurant in Irvine I wanted to see what I was ordering. Yelp had 
    - a web image search (Serper, which returns Google Images results),
    - an AI-generated image (Gemini image model).
    Every photo is cached on disk, so a menu opens instantly and offline the second time.
-4. **Fallback for printed menus.** Take a photo (or pick one), Vision reads the text on device, Gemini structures it, and the same photo pipeline runs.
+4. **Fallback for printed menus.** Take a photo (or pick one), Vision reads the text on device, the app pairs each dish with the price printed beside it (menu boards are multi-column, and the price column often sits half a row off the names, so the top price is matched to the top dish rather than the geometrically closest one), Gemini structures the result, and the same photo pipeline runs.
 
 ## Features
 
@@ -29,7 +29,7 @@ At a Persian restaurant in Irvine I wanted to see what I was ordering. Yelp had 
 - **Menu screen**: live three-step progress (finding the menu, reading the dishes, finding photos), then a two-column photo grid with section chips; a clear fallback when nothing is found online
 - **Dish detail**: large photo with its source ("Photo from the restaurant", "Photo from the web", "AI generated image"), price, section, description, ingredients and allergens when the menu lists them, and an optional USDA nutrition lookup
 - **Favorites**: heart any dish; favorites are grouped by restaurant and persist on the device
-- **Scan a menu**: camera or photo library, Vision OCR, Gemini structuring, editable text before building
+- **Scan a menu**: camera or photo library, one photo per board (several boards add up), Vision OCR with dish and price kept on one line, Gemini structuring, editable text before building
 - **Settings**: toggle web photos and AI images, clear the photo cache, and an API Console that logs every request with method, endpoint, status, timing and JSON (keys masked)
 
 ## APIs
@@ -110,6 +110,27 @@ Dishglance runs from Xcode on a simulator or a signed iPhone. It is not on TestF
 | ![Discover in Light Mode](screenshots/26-discover-light.png) | ![Discover in Dark Mode](screenshots/12-discover.png) |
 | Light Mode | Dark Mode: system colors and materials only |
 
+### Field test: a restaurant with no website
+
+George's Hamburgers in Fullerton is unclaimed on Yelp and has no website, so there is nothing online to read. Three diner photos of its menu boards (uploaded to Yelp in May 2026) stood in for the camera. The app went through the real fallback path: Apple Maps returned no website, the screen offered the scan, Vision read the three boards on device in under a second each, Gemini turned the text into 65 dishes in 12 sections, and the photo pipeline found a web photo for all 65.
+
+| | |
+|---|---|
+| ![No website](screenshots/27-georges-no-website.png) | ![Scanned text](screenshots/28-georges-scan-ocr.png) |
+| Apple Maps has no website, so the app offers the scan | Vision's text, with each dish paired to its price |
+| ![Scanned menu](screenshots/30-georges-grid.png) | ![Scanned dish](screenshots/31-georges-dish.png) |
+| 65 dishes with photos from three board photos | A scanned dish, its web photo and the price off the board |
+
+Checked against the boards by hand:
+
+| Board photo | Prices on the board | Prices the app got right |
+|---|---|---|
+| Breakfast board, shot straight on | 23 | 23 (one omelet was dropped from the list) |
+| Burger board, shot at an angle | 21 | 18 |
+| Letter-tile board, shot at an angle | 17 | 13 |
+
+The first run paired only about two thirds of the prices, because Vision returns fragments sorted by height and the boards are multi-column. The fix is `MenuLineBuilder`: it keeps the price fragments in their columns, and for each column pairs prices with the dish to their left in the direction (prices half a row above or half a row below the names) that leaves the fewest fragments unpaired. The remaining misses are all on the angled photos, where Vision misread letter tiles ("TAOUTOS2FOR", "PRIED BUPRITO") or ran two prices together.
+
 ## How this meets the CPSC 411 requirements
 
 | Requirement | Where it is in Dishglance |
@@ -126,6 +147,7 @@ Dishglance runs from Xcode on a simulator or a signed iPhone. It is not on TestF
 ## Known limitations
 
 - Menus that live only inside JavaScript ordering widgets or PDFs may come back partial; the scan fallback covers those.
+- Scanning works best straight on. Angled photos of letter-tile boards lose some prices, and a dish name Vision mangles comes through mangled; the text is editable before the menu is built.
 - Web photos are the closest match the search finds, not always the restaurant's own plating. The source label on each dish says which it is.
 - Google's own Custom Search API is closed to new customers, which is why Serper stands in for it.
 - AI image generation is off until the Google AI project has billing.
