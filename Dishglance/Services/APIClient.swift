@@ -72,6 +72,11 @@ struct APIClient {
         } catch let error as APIError {
             throw error
         } catch {
+            // A request cancelled because the user left the screen is not a
+            // failure, so keep it out of the console.
+            if (error as? URLError)?.code == .cancelled || error is CancellationError {
+                throw APIError.network("Cancelled")
+            }
             record(request, status: nil, data: Data(), start: start, error: error.localizedDescription)
             throw APIError.network(error.localizedDescription)
         }

@@ -45,21 +45,29 @@ struct ImageSearchService {
         return (response.organic ?? []).compactMap { URL(string: $0.link) }
     }
 
-    /// Best photo for a dish. `preferHost` ranks results from the restaurant's
-    /// own site first, so the real menu photo wins over a lookalike.
-    func searchDishPhoto(restaurant: String, dish: String, preferHost: String?) async throws -> URL? {
+    /// Hosts whose image links only work for Google's crawler, not for an app.
+    private static let blockedImageHosts = ["instagram.com", "facebook.com", "fbsbx.com", "tiktok.com", "tiktokcdn", "x.com", "twitter.com", "twimg.com"]
+
+    /// Candidate photos for a dish, best first. Results from the restaurant's
+    /// own site rank first, so the real menu photo wins over a lookalike.
+    /// Callers try them in order because some hosts refuse the download.
+    func searchDishPhotos(restaurant: String, dish: String, preferHost: String?, limit: Int = 6) async throws -> [URL] {
         let data = try await send(path: "images", query: "\(restaurant) \(dish)", count: 10, service: "Serper · dish photo")
         let response = try Self.decode(SerperImageResponse.self, from: data)
-        let items = (response.images ?? []).filter { item in
-            guard let url = URL(string: item.imageUrl), url.scheme == "https" else { return false }
+        let usable = (response.images ?? []).filter { item in
+            guard let url = URL(string: item.imageUrl), url.scheme == "https", let host = url.host?.lowercased() else { return false }
+            if Self.blockedImageHosts.contains(where: { host.contains($0) }) { return false }
+            if let domain = item.domain?.lowercased(), Self.blockedImageHosts.contains(where: { domain.contains($0) }) { return false }
             let w = item.imageWidth ?? 0, h = item.imageHeight ?? 0
             return w == 0 || (w >= 300 && h >= 200)
         }
-        let own = items.first { item in
-            guard let host = preferHost?.lowercased().replacingOccurrences(of: "www.", with: "") else { return false }
+        let host = preferHost?.lowercased().replacingOccurrences(of: "www.", with: "")
+        let own = usable.filter { item in
+            guard let host else { return false }
             return (item.domain ?? "").lowercased().contains(host)
         }
-        return (own ?? items.first).flatMap { URL(string: $0.imageUrl) }
+        let rest = usable.filter { item in !own.contains { $0.imageUrl == item.imageUrl } }
+        return (own + rest).prefix(limit).compactMap { URL(string: $0.imageUrl) }
     }
 
     private func send(path: String, query: String, count: Int, service: String) async throws -> Data {

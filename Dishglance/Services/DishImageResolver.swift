@@ -24,7 +24,9 @@ struct DishImageResolver {
     /// Resolves photos for every dish without one. Calls `onUpdate` on the
     /// main actor after each dish, with the updated item.
     func resolveAll(menu: MenuResult, options: Options, onUpdate: @MainActor @escaping (MenuItem) -> Void) async {
-        let pending = menu.items.filter { $0.localImageFile == nil }
+        // A dish counts as pending when its photo file is missing, which also
+        // covers a cleared cache: the saved menu still names the file.
+        let pending = menu.items.filter { !store.hasImage(for: $0) }
         guard !pending.isEmpty else { return }
         let host = menu.restaurantWebsite.flatMap { URL(string: $0)?.host }
         // Generation quota is shared; stop trying after the first quota error.
@@ -64,14 +66,18 @@ struct DishImageResolver {
             return (item, false)
         }
 
-        // 2. Web image search.
+        // 2. Web image search: try the candidates in order, since some hosts
+        //    refuse to serve the image to anyone but Google's crawler.
         if options.allowWebSearch, AppConfig.hasImageSearch,
-           let url = try? await search.searchDishPhoto(restaurant: restaurant, dish: item.name, preferHost: host),
-           let data = try? await store.download(url), let file = try? store.save(data, for: item.id) {
-            item.imageURL = url.absoluteString
-            item.localImageFile = file
-            item.imageSource = .web
-            return (item, false)
+           let candidates = try? await search.searchDishPhotos(restaurant: restaurant, dish: item.name, preferHost: host) {
+            for url in candidates {
+                if let data = try? await store.download(url), let file = try? store.save(data, for: item.id) {
+                    item.imageURL = url.absoluteString
+                    item.localImageFile = file
+                    item.imageSource = .web
+                    return (item, false)
+                }
+            }
         }
 
         // 3. AI generated image.

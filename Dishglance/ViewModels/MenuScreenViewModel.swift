@@ -94,7 +94,7 @@ final class MenuScreenViewModel {
 
     private func startPhotoResolution(context: ModelContext) {
         guard let current = menu else { return }
-        let pending = current.items.filter { $0.localImageFile == nil }
+        let pending = current.items.filter { !ImageStore.shared.hasImage(for: $0) }
         guard !pending.isEmpty else {
             progress.step = .done
             return

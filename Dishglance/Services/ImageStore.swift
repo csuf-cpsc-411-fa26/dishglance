@@ -29,6 +29,12 @@ final class ImageStore {
         directory.appendingPathComponent(fileName)
     }
 
+    /// True when the dish has a photo file on disk (or in memory).
+    func hasImage(for item: MenuItem) -> Bool {
+        guard let file = item.localImageFile else { return false }
+        return memory.object(forKey: file as NSString) != nil || FileManager.default.fileExists(atPath: fileURL(for: file).path)
+    }
+
     /// Cached image for a dish, loading from disk if needed.
     func image(for item: MenuItem) -> UIImage? {
         guard let file = item.localImageFile else { return nil }
