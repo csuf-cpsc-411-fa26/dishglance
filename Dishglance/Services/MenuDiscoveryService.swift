@@ -39,11 +39,14 @@ struct MenuDiscoveryService {
     func discover(restaurant: Restaurant, onStep: @MainActor (DiscoveryStep) -> Void) async throws -> MenuResult {
         onStep(.findingPages)
         var candidates: [String] = []
+        var logoURL: String?
         if let site = restaurant.website {
-            candidates.append(site.absoluteString)
+            candidates.append(site.absoluteString.replacingOccurrences(of: "http://", with: "https://"))
             // Read the homepage ourselves and pull out its menu links. This is
             // deterministic and catches "/menu/" style links Gemini can miss.
-            candidates.append(contentsOf: await Self.harvestMenuLinks(from: site))
+            let homepage = await Self.harvestHomepage(from: site)
+            candidates.append(contentsOf: homepage.menuLinks)
+            logoURL = homepage.logoURL
         }
         // Only search the web for menu pages when Apple Maps has no website.
         // Third-party pages (delivery apps, blogs) make Gemini's recitation
@@ -76,6 +79,7 @@ struct MenuDiscoveryService {
             restaurantName: restaurant.name,
             restaurantAddress: restaurant.address,
             restaurantWebsite: restaurant.website?.absoluteString,
+            logoURL: logoURL,
             origin: .online,
             sourceURLs: readURLs,
             items: items
@@ -126,17 +130,34 @@ struct MenuDiscoveryService {
     private static let menuWords = ["menu", "order", "lunch", "dinner", "brunch", "breakfast", "food", "dishes", "specials", "takeout", "take-out", "delivery"]
     private static let orderingHosts = ["order.online", "toasttab.com", "chownow.com", "clover.com", "squareup.com", "square.site", "versieats.com", "menufy.com", "slicelife.com", "ezcater.com", "grubhub.com", "doordash.com", "ubereats.com", "popmenu.com", "spoton.com", "owner.com", "bentobox", "getbento.com"]
 
+    struct Homepage {
+        var menuLinks: [String] = []
+        /// Logo candidates, best first. Callers try them in order because a
+        /// declared icon can still 404.
+        var logoCandidates: [String] = []
+        var logoURL: String? { logoCandidates.first }
+    }
+
     /// Fetches one page and returns absolute links that look like menu or
-    /// ordering pages, on the same site or on a known ordering portal.
-    static func harvestMenuLinks(from page: URL) async -> [String] {
+    /// ordering pages, on the same site or on a known ordering portal, plus
+    /// the site's logo when the page declares one.
+    static func harvestHomepage(from page: URL) async -> Homepage {
+        // Apple Maps often lists plain http sites; App Transport Security
+        // blocks those, so upgrade to https before fetching.
+        var page = page
+        if page.scheme == "http", var parts = URLComponents(url: page, resolvingAgainstBaseURL: false) {
+            parts.scheme = "https"
+            page = parts.url ?? page
+        }
         var request = URLRequest(url: page)
         request.timeoutInterval = 10
         request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Dishglance/1.0", forHTTPHeaderField: "User-Agent")
         guard let (data, _) = try? await URLSession.shared.data(for: request),
-              let html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else { return [] }
+              let html = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else { return Homepage() }
 
+        var result = Homepage(logoCandidates: logoCandidates(in: html, page: page))
         let pattern = #"href\s*=\s*["']([^"'#]+)["']"#
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { return [] }
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { return result }
         let range = NSRange(html.startIndex..., in: html)
         let host = page.host?.lowercased().replacingOccurrences(of: "www.", with: "") ?? ""
         var found: [String] = []
@@ -156,7 +177,54 @@ struct MenuDiscoveryService {
         // Common menu paths, in case the page uses a JavaScript menu with no plain links.
         found.append(page.appendingPathComponent("menu").absoluteString)
         // Shorter paths first: a menu index page beats a single dish's page.
-        return found.sorted { ($0.count, $0) < ($1.count, $1) }
+        result.menuLinks = found.sorted { ($0.count, $0) < ($1.count, $1) }
+        return result
+    }
+
+    /// Logo candidates on a page, best first: apple-touch-icons largest
+    /// first, then other icons of at least 96 px, then og:image.
+    static func logoCandidates(in html: String, page: URL) -> [String] {
+        func attribute(_ name: String, in tag: String) -> String? {
+            let pattern = "\\b\(name)\\s*=\\s*[\"']([^\"']+)[\"']"
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
+                  let match = regex.firstMatch(in: tag, range: NSRange(tag.startIndex..., in: tag)),
+                  let range = Range(match.range(at: 1), in: tag) else { return nil }
+            return String(tag[range])
+        }
+        func size(of tag: String) -> Int {
+            // "180x180" -> 180. Missing sizes count as 0 so sized icons win.
+            guard let sizes = attribute("sizes", in: tag)?.lowercased(),
+                  let first = sizes.split(separator: " ").first,
+                  let width = first.split(separator: "x").first, let value = Int(width) else { return 0 }
+            return value
+        }
+        guard let tagRegex = try? NSRegularExpression(pattern: "<(link|meta)[^>]*>", options: .caseInsensitive) else { return [] }
+        var touchIcons: [(String, Int)] = [], icons: [(String, Int)] = []
+        var ogImage: String?
+        for match in tagRegex.matches(in: html, range: NSRange(html.startIndex..., in: html)) {
+            guard let range = Range(match.range, in: html) else { continue }
+            let tag = String(html[range])
+            let rel = (attribute("rel", in: tag) ?? "").lowercased()
+            let property = (attribute("property", in: tag) ?? attribute("name", in: tag) ?? "").lowercased()
+            if rel.contains("apple-touch-icon"), let href = attribute("href", in: tag) {
+                touchIcons.append((href, size(of: tag)))
+            } else if rel.split(separator: " ").contains("icon"), let href = attribute("href", in: tag), !href.lowercased().hasSuffix(".ico") {
+                icons.append((href, size(of: tag)))
+            } else if property == "og:image", ogImage == nil {
+                ogImage = attribute("content", in: tag)
+            }
+        }
+        // Largest first across both kinds, touch icons winning ties, so a
+        // site whose touch-icon routes 404 still falls through to its icons.
+        let sized = touchIcons.map { ($0.0, $0.1, 0) } + icons.filter { $0.1 >= 96 }.map { ($0.0, $0.1, 1) }
+        let ordered = sized.sorted { ($0.1, -$0.2) > ($1.1, -$1.2) }.map(\.0)
+            + (ogImage.map { [$0] } ?? [])
+        var seen = Set<String>()
+        return ordered.compactMap { raw -> String? in
+            guard let url = URL(string: raw.trimmingCharacters(in: .whitespaces), relativeTo: page)?.absoluteURL,
+                  url.scheme == "https" || url.scheme == "http" else { return nil }
+            return seen.insert(url.absoluteString).inserted ? url.absoluteString : nil
+        }
     }
 
     // MARK: - Helpers

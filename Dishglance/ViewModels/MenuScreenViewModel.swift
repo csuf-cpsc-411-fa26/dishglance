@@ -94,6 +94,7 @@ final class MenuScreenViewModel {
 
     private func startPhotoResolution(context: ModelContext) {
         guard let current = menu else { return }
+        Task { await resolveLogo(context: context) }
         let pending = current.items.filter { !ImageStore.shared.hasImage(for: $0) }
         guard !pending.isEmpty else {
             progress.step = .done
@@ -124,6 +125,29 @@ final class MenuScreenViewModel {
         }
     }
 
+    // MARK: - Logo
+
+    /// Downloads the restaurant's logo once and caches it for the Discover
+    /// row. Older menus without a logo URL get one from their website.
+    private func resolveLogo(context: ModelContext) async {
+        guard let current = menu, current.logoFile == nil else { return }
+        var candidates: [String] = current.logoURL.map { [$0] } ?? []
+        if let site = current.restaurantWebsite.flatMap(URL.init(string:)) {
+            candidates += await MenuDiscoveryService.harvestHomepage(from: site).logoCandidates
+        }
+        // Declared icons can 404 (Din Tai Fung's hashed icon routes do), so
+        // walk the list until one downloads.
+        for urlString in candidates.prefix(8) {
+            guard let url = URL(string: urlString),
+                  let data = try? await ImageStore.shared.download(url, minSide: 48),
+                  let file = try? ImageStore.shared.save(data, fileName: "\(current.id.uuidString)-logo.png") else { continue }
+            menu?.logoURL = urlString
+            menu?.logoFile = file
+            if let menu { Self.persist(menu, in: context) }
+            return
+        }
+    }
+
     // MARK: - SwiftData
 
     static func savedMenu(for restaurant: Restaurant, in context: ModelContext) -> SavedMenu? {
@@ -147,6 +171,8 @@ final class MenuScreenViewModel {
         let descriptor = FetchDescriptor<SavedMenu>(predicate: #Predicate { $0.menuID == id })
         if let saved = try? context.fetch(descriptor).first {
             saved.items = menu.items
+            saved.logoURL = menu.logoURL
+            saved.logoFile = menu.logoFile
         } else {
             context.insert(SavedMenu(menu: menu))
         }

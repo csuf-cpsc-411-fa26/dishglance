@@ -127,11 +127,7 @@ struct RestaurantRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: "fork.knife")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .background(Color.accentColor.gradient, in: .rect(cornerRadius: 10))
+            RestaurantAvatar(name: restaurant.name, size: 44)
             VStack(alignment: .leading, spacing: 2) {
                 Text(restaurant.name)
                     .font(.body.weight(.medium))
@@ -155,15 +151,7 @@ struct SavedMenuRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Group {
-                if let cover = savedMenu.coverItem {
-                    DishPhotoView(item: cover)
-                } else {
-                    DishImagePlaceholder(section: "")
-                }
-            }
-            .frame(width: 56, height: 56)
-            .clipShape(.rect(cornerRadius: 10))
+            RestaurantAvatar(name: savedMenu.restaurantName, logoFile: savedMenu.logoFile, logoURL: savedMenu.logoURL)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(savedMenu.restaurantName)

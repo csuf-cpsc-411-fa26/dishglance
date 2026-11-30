@@ -28,6 +28,9 @@ struct MenuResult: Identifiable, Hashable {
     var restaurantName: String
     var restaurantAddress: String
     var restaurantWebsite: String?
+    /// The restaurant's logo (apple-touch-icon or og:image from its site).
+    var logoURL: String?
+    var logoFile: String?
     var origin: MenuOrigin
     /// Pages the menu was read from (empty for scans and pasted text).
     var sourceURLs: [String]
@@ -38,6 +41,8 @@ struct MenuResult: Identifiable, Hashable {
         restaurantName: String,
         restaurantAddress: String = "",
         restaurantWebsite: String? = nil,
+        logoURL: String? = nil,
+        logoFile: String? = nil,
         origin: MenuOrigin = .online,
         sourceURLs: [String] = [],
         items: [MenuItem]
@@ -46,6 +51,8 @@ struct MenuResult: Identifiable, Hashable {
         self.restaurantName = restaurantName
         self.restaurantAddress = restaurantAddress
         self.restaurantWebsite = restaurantWebsite
+        self.logoURL = logoURL
+        self.logoFile = logoFile
         self.origin = origin
         self.sourceURLs = sourceURLs
         self.items = items

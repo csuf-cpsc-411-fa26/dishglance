@@ -44,6 +44,26 @@ final class ImageStore {
         return image
     }
 
+    /// Image for any cached file name (used for restaurant logos).
+    func image(fileName: String?) -> UIImage? {
+        guard let file = fileName else { return nil }
+        if let cached = memory.object(forKey: file as NSString) { return cached }
+        guard let image = UIImage(contentsOfFile: fileURL(for: file).path) else { return nil }
+        memory.setObject(image, forKey: file as NSString)
+        return image
+    }
+
+    /// Saves image bytes under an explicit file name (used for restaurant logos).
+    @discardableResult
+    func save(_ data: Data, fileName: String, maxSide: CGFloat = 512) throws -> String {
+        guard let image = UIImage(data: data) else { throw APIError.decoding("Not an image") }
+        let scaled = Self.downscaled(image, maxSide: maxSide)
+        let bytes = scaled.pngData() ?? data
+        try bytes.write(to: fileURL(for: fileName), options: .atomic)
+        memory.setObject(scaled, forKey: fileName as NSString)
+        return fileName
+    }
+
     /// Saves image bytes for a dish and returns the file name to store on the item.
     @discardableResult
     func save(_ data: Data, for id: UUID) throws -> String {
@@ -56,14 +76,14 @@ final class ImageStore {
     }
 
     /// Downloads an image and checks it is really a usable picture.
-    func download(_ url: URL) async throws -> Data {
+    func download(_ url: URL, minSide: CGFloat = 120) async throws -> Data {
         var request = URLRequest(url: url)
         request.timeoutInterval = 20
         request.setValue("Mozilla/5.0 (iPhone) Dishglance/1.0", forHTTPHeaderField: "User-Agent")
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else { throw APIError.badStatus(status, "Image download failed") }
-        guard let image = UIImage(data: data), image.size.width >= 120, image.size.height >= 120 else {
+        guard let image = UIImage(data: data), image.size.width >= minSide, image.size.height >= minSide else {
             throw APIError.decoding("Image too small or unreadable")
         }
         return data
