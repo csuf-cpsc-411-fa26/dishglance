@@ -50,6 +50,7 @@ struct MenuImportView: View {
                             .scaledToFill()
                             .frame(width: 72, height: 72)
                             .clipShape(.rect(cornerRadius: 10))
+                            .accessibilityLabel("Scanned menu photo")
                         if viewModel.isScanning {
                             HStack(spacing: 8) {
                                 ProgressView().controlSize(.small)
@@ -82,6 +83,7 @@ struct MenuImportView: View {
                     .frame(minHeight: 160)
                     .font(.callout.monospaced())
                     .focused($editorFocused)
+                    .accessibilityLabel("Menu text")
                     .overlay(alignment: .topLeading) {
                         if viewModel.menuText.isEmpty {
                             Text("Or paste the menu text here…")
@@ -139,6 +141,9 @@ struct MenuImportView: View {
                 pickedPhoto = nil
             }
         }
+        .sensoryFeedback(.success, trigger: builtMenu) { _, new in new != nil }
+        .sensoryFeedback(.error, trigger: showError) { old, new in !old && new }
+        .sensoryFeedback(.success, trigger: viewModel.isScanning) { old, new in old && !new && viewModel.scanError == nil }
         .alert("Couldn't build the menu", isPresented: $showError) {
             Button("OK", role: .cancel) {}
         } message: {

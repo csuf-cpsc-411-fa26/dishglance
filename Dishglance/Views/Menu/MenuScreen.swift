@@ -69,6 +69,13 @@ struct MenuScreen: View {
         }
         .task { await viewModel.load(context: modelContext) }
         .onDisappear { viewModel.cancel() }
+        // A light tap when the menu finishes building, and one when the last photo lands.
+        .sensoryFeedback(.success, trigger: viewModel.phase) { old, new in old == .loading && new == .loaded }
+        .sensoryFeedback(.success, trigger: viewModel.isResolvingPhotos) { old, new in old && !new }
+        .sensoryFeedback(.error, trigger: viewModel.phase) { old, new in
+            if case .failed = new, old == .loading { return true }
+            return false
+        }
     }
 
     private func failedView(_ message: String) -> some View {

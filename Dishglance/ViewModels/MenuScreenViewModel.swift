@@ -61,6 +61,7 @@ final class MenuScreenViewModel {
             return Restaurant(
                 name: m.restaurantName,
                 address: m.restaurantAddress,
+                phone: m.restaurantPhone,
                 website: m.restaurantWebsite.flatMap(URL.init(string:)),
                 latitude: 0,
                 longitude: 0
@@ -207,6 +208,7 @@ final class MenuScreenViewModel {
     private static func persist(_ menu: MenuResult, in context: ModelContext) {
         if let saved = savedMenu(id: menu.id, in: context) {
             saved.items = menu.items
+            saved.restaurantPhone = menu.restaurantPhone
             saved.logoURL = menu.logoURL
             saved.logoFile = menu.logoFile
         } else {

@@ -15,6 +15,7 @@ final class SavedMenu {
     var restaurantName: String = ""
     var restaurantAddress: String = ""
     var restaurantWebsite: String?
+    var restaurantPhone: String?
     var logoURL: String?
     var logoFile: String?
     var originRaw: String = MenuOrigin.online.rawValue
@@ -29,6 +30,7 @@ final class SavedMenu {
         self.restaurantName = menu.restaurantName
         self.restaurantAddress = menu.restaurantAddress
         self.restaurantWebsite = menu.restaurantWebsite
+        self.restaurantPhone = menu.restaurantPhone
         self.logoURL = menu.logoURL
         self.logoFile = menu.logoFile
         self.originRaw = menu.origin.rawValue
@@ -55,6 +57,7 @@ final class SavedMenu {
             restaurantName: restaurantName,
             restaurantAddress: restaurantAddress,
             restaurantWebsite: restaurantWebsite,
+            restaurantPhone: restaurantPhone,
             logoURL: logoURL,
             logoFile: logoFile,
             origin: origin,

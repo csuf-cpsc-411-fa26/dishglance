@@ -16,6 +16,7 @@ struct DishCardView: View {
             DishPhotoView(item: item, isResolving: isResolving)
                 .frame(height: 140)
                 .aiBadge(for: item, size: 24, inset: 8)
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(item.displayName)

@@ -87,6 +87,7 @@ struct MenuDiscoveryService {
             restaurantName: restaurant.name,
             restaurantAddress: restaurant.address,
             restaurantWebsite: restaurant.website?.absoluteString,
+            restaurantPhone: restaurant.phone,
             logoURL: logoURL,
             origin: .online,
             sourceURLs: readURLs,

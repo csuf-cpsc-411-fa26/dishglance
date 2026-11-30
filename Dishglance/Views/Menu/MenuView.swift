@@ -34,12 +34,14 @@ struct MenuView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 20) {
+                RestaurantHeader(menu: menu)
                 header
                 ForEach(visibleSections, id: \.self) { section in
                     VStack(alignment: .leading, spacing: 10) {
                         Text(MenuItem.titleCased(section))
                             .font(.title3.weight(.semibold))
                             .padding(.horizontal)
+                            .accessibilityAddTraits(.isHeader)
                         LazyVGrid(columns: columns, spacing: 12) {
                             ForEach(menu.itemsBySection[section] ?? []) { item in
                                 NavigationLink(value: DishContext(item: item, restaurantName: menu.restaurantName, restaurantAddress: menu.restaurantAddress)) {
@@ -55,6 +57,7 @@ struct MenuView: View {
             .padding(.vertical)
             .animation(.snappy, value: selectedSection)
         }
+        .sensoryFeedback(.selection, trigger: selectedSection)
         .refreshable {
             if let onRefresh { await onRefresh() }
         }
@@ -106,6 +109,7 @@ struct MenuView: View {
                 .foregroundStyle(isSelected ? .white : .primary)
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }
 

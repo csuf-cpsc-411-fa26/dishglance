@@ -25,6 +25,7 @@ struct DishDetailView: View {
                 DishPhotoView(item: item)
                     .frame(height: 260)
                     .clipShape(.rect(cornerRadius: 18))
+                    .accessibilityLabel(item.imageSource == .generated ? "AI generated image of \(item.displayName)" : "Photo of \(item.displayName)")
                     .aiBadge(for: item, size: 30, inset: 10)
                     .overlay(alignment: .bottomLeading) {
                         if let source = item.imageSource {
@@ -48,6 +49,9 @@ struct DishDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
+                shareLink
+            }
+            ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     toggleFavorite()
                 } label: {
@@ -61,6 +65,29 @@ struct DishDetailView: View {
             }
         }
         .task { isFavorite = fetchFavorite() != nil }
+    }
+
+    // MARK: - Share
+
+    private var shareText: String {
+        var line = "\(item.displayName) at \(context.restaurantName)"
+        if let price = item.displayPrice { line += ", \(price)" }
+        if item.hasCalorieEstimate { line += ", about \((item.calorieLow + item.calorieHigh) / 2) cal" }
+        return line
+    }
+
+    @ViewBuilder
+    private var shareLink: some View {
+        if let photo = ImageStore.shared.image(for: item) {
+            ShareLink(
+                item: Image(uiImage: photo),
+                subject: Text(item.displayName),
+                message: Text(shareText),
+                preview: SharePreview(item.displayName, image: Image(uiImage: photo))
+            )
+        } else {
+            ShareLink(item: shareText, subject: Text(item.displayName))
+        }
     }
 
     // MARK: - Sections

@@ -68,6 +68,7 @@ final class MenuImportViewModel {
             result.restaurantName = restaurantName
             result.restaurantAddress = restaurant?.address ?? ""
             result.restaurantWebsite = restaurant?.website?.absoluteString
+            result.restaurantPhone = restaurant?.phone
             result.origin = scannedImage == nil ? .pasted : .scan
             context.insert(SavedMenu(menu: result))
             try? context.save()
