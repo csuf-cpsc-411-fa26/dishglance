@@ -131,7 +131,9 @@ struct DiscoveryProgressView: View {
     @ViewBuilder
     private func stepIcon(_ step: DiscoveryStep) -> some View {
         if step < progress.step {
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(.green)
+                .transition(.scale.combined(with: .opacity))
         } else if step == progress.step {
             ProgressView().controlSize(.small)
         } else {

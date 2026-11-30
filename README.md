@@ -96,7 +96,7 @@ Dishglance runs from Xcode on a simulator or a signed iPhone. It is not on TestF
 | | |
 |---|---|
 | ![Discover](screenshots/12-discover.png) | ![Building the menu](screenshots/13-building-menu.png) |
-| Discover: search and recent menus | Live progress while the menu is found |
+| Discover: restaurant logos on recent menus, initials when there is no logo | Live progress while the menu is found |
 | ![Photos filling in](screenshots/13-finding-photos.png) | ![Visual menu](screenshots/21-javiers-grid.png) |
 | Photos filling in from web search | Javier's: 61 of 67 dishes with photos |
 | ![Darya menu](screenshots/14-visual-menu.png) | ![Dish detail](screenshots/15-dish-detail.png) |
@@ -107,6 +107,21 @@ Dishglance runs from Xcode on a simulator or a signed iPhone. It is not on TestF
 | Din Tai Fung: 85 dishes, photos from dtf.com | When nothing is online, scan it instead |
 | ![API Console](screenshots/18-api-console.png) | ![Serper image search](screenshots/19-api-serper.png) |
 | Every request, logged | A dish photo search, 200 |
+| ![Discover in Light Mode](screenshots/26-discover-light.png) | ![Discover in Dark Mode](screenshots/12-discover.png) |
+| Light Mode | Dark Mode: system colors and materials only |
+
+## How this meets the CPSC 411 requirements
+
+| Requirement | Where it is in Dishglance |
+|---|---|
+| At least 5 SwiftUI views with navigation | 8 screens: Discover, Menu (progress, grid and fallback), Dish detail, Scan a menu, Favorites, Settings, API Console, request detail. TabView plus NavigationStack with typed values (`MenuSource`, `DishContext`), a sheet (menu sources), a full-screen cover (camera). Every screen shows user-driven or API-driven content. |
+| At least 5 Swift data types | `Array` (dishes, candidate pages), `Dictionary` (dishes grouped by section), `Set` (allergens, seen URLs), `struct` (`MenuItem`, `MenuResult`, `Restaurant`), `class` (`SavedMenu`, `FavoriteDish`, `APILog`, view models), `enum` (`MenuOrigin`, `DiscoveryStep`, `LoadState`, `APIError`, `DishImageSource`), `Optional` (price, photo, website), tuple (`DishImageResolver.resolve` returns the item and a quota flag). |
+| At least 1 web API with loading, success and error states | Four: Gemini, Serper, USDA, plus Apple Maps. `APIClient` times and logs every call; the menu screen shows step-by-step progress, a clear "No menu found online" fallback, and error text with a retry. Keys live in the gitignored `Secrets.swift`. |
+| At least 5 SwiftUI elements with real input | `List`, `Form`, `TextField`, `TextEditor`, `Toggle`, `Button`, `Menu`, `ScrollView`, `LazyVGrid`, `Image`, `AsyncImage`, `ProgressView`, `Alert`, `PhotosPicker`, `.searchable`. Search, scan, paste, section chips and the heart all change app data or navigation. |
+| Persistent user data | SwiftData `SavedMenu` and `FavoriteDish`, `@AppStorage` preferences, and a photo cache on disk. Created and changed from the interface (build, heart, swipe to delete, toggles). |
+| Meaningful animation, Light and Dark Mode | Photos fade in as the pipeline finds them, progress steps animate to checkmarks, the heart bounces, section filtering animates the grid. Only system colors and materials are used, so both appearance modes work. |
+| Version control and README | Regular commits since Checkpoint 2, this README with setup, APIs, storage, screenshots and limitations. |
+| Extra credit: LLM integration | Gemini is in the core workflow: it reads menu pages and structures scanned menus. |
 
 ## Known limitations
 

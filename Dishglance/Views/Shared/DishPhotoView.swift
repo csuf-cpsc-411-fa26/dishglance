@@ -21,6 +21,7 @@ struct DishPhotoView: View {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
+                        .transition(.opacity.combined(with: .scale(scale: 1.04)))
                 } else if let urlString = item.imageURL, let url = URL(string: urlString) {
                     AsyncImage(url: url) { phase in
                         if let image = phase.image {
@@ -35,6 +36,9 @@ struct DishPhotoView: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height)
             .clipped()
+            // Photos fade in as the pipeline finds them, so the grid fills
+            // visibly instead of popping.
+            .animation(.easeOut(duration: 0.45), value: item.localImageFile)
         }
     }
 

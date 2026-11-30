@@ -47,10 +47,14 @@ struct DishDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button(isFavorite ? "Remove from favorites" : "Add to favorites",
-                       systemImage: isFavorite ? "heart.fill" : "heart") {
+                Button {
                     toggleFavorite()
+                } label: {
+                    Image(systemName: isFavorite ? "heart.fill" : "heart")
+                        .contentTransition(.symbolEffect(.replace))
+                        .symbolEffect(.bounce, value: isFavorite)
                 }
+                .accessibilityLabel(isFavorite ? "Remove from favorites" : "Add to favorites")
                 .tint(isFavorite ? .red : .accentColor)
                 .sensoryFeedback(.success, trigger: isFavorite)
             }
@@ -165,12 +169,14 @@ struct DishDetailView: View {
     }
 
     private func toggleFavorite() {
-        if let existing = fetchFavorite() {
-            modelContext.delete(existing)
-            isFavorite = false
-        } else {
-            modelContext.insert(FavoriteDish(item: item, restaurantName: context.restaurantName, restaurantAddress: context.restaurantAddress))
-            isFavorite = true
+        withAnimation(.snappy) {
+            if let existing = fetchFavorite() {
+                modelContext.delete(existing)
+                isFavorite = false
+            } else {
+                modelContext.insert(FavoriteDish(item: item, restaurantName: context.restaurantName, restaurantAddress: context.restaurantAddress))
+                isFavorite = true
+            }
         }
         try? modelContext.save()
     }
