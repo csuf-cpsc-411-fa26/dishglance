@@ -26,8 +26,10 @@ At a Persian restaurant in Irvine I wanted to see what I was ordering. Yelp had 
 ## Features
 
 - **Discover**: restaurant search, recent menus with thumbnails, and a camera button for printed menus
-- **Menu screen**: live three-step progress (finding the menu, reading the dishes, finding photos), then a two-column photo grid with section chips, each card showing the price and an approximate calorie count; pull to refresh re-reads the website; a clear fallback when nothing is found online
+- **Menu screen**: a header with the restaurant's logo, address and Directions, Call and Website buttons (like a place in Maps), live three-step progress (finding the menu, reading the dishes, finding photos), then a two-column photo grid with section chips, each card showing the price and an approximate calorie count; pull to refresh re-reads the website; a clear fallback when nothing is found online
 - **Dish detail**: large photo with its source ("Photo from the restaurant", "Photo from the web", "AI generated image"), price, section, description, ingredients and allergens when the menu lists them, a calorie estimate for one serving, and an optional USDA lookup to check it against verified data
+- **Share a dish**: the share button on the dish screen sends the photo with the dish name, restaurant, price and calories
+- **Feedback you can feel**: a light haptic when a section chip is picked, when a menu finishes building, when the last photo lands, when a scan is read, and a distinct one when something fails
 - **AI images are always marked**: any picture the Gemini image model generated carries a sparkles badge in its top right corner, in the grid, in Favorites and on the dish screen, so a rendering is never mistaken for a photo of the real dish
 - **Favorites**: heart any dish; favorites are grouped by restaurant and persist on the device
 - **Scan a menu**: camera or photo library, one photo per board (several boards add up), Vision OCR with dish and price kept on one line, Gemini structuring, editable text before building
@@ -130,6 +132,8 @@ Gemini estimates a calorie range for one serving of each dish from its ingredien
 |---|---|
 | ![Calories on cards](screenshots/32-dtf-calories.png) | ![Calories on a dish](screenshots/33-dtf-dish-calories.png) |
 | Price and approximate calories on every card | The estimate and the USDA check on the dish screen |
+| ![Restaurant header](screenshots/34-restaurant-header.png) | |
+| Logo, address, Directions, Call and Website above the menu | |
 
 Checked against the boards by hand:
 
@@ -158,6 +162,7 @@ The first run paired only about two thirds of the prices, because Vision returns
 ## Known limitations
 
 - Menus that live only inside JavaScript ordering widgets or PDFs may come back partial; the scan fallback covers those.
+- Opening hours are not shown: MapKit does not expose them, and scraping them from a website is unreliable.
 - Scanning works best straight on. Angled photos of letter-tile boards lose some prices, and a dish name Vision mangles comes through mangled; the text is editable before the menu is built.
 - Web photos are the closest match the search finds, not always the restaurant's own plating. The source label on each dish says which it is.
 - Google's own Custom Search API is closed to new customers, which is why Serper stands in for it.
